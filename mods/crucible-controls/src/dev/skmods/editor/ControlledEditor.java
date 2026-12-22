@@ -206,6 +206,8 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     private java.util.Map<String, javax.swing.JToggleButton> toolButtons;
     private javax.swing.JLabel selectionLabel;
     private JMenu toolsMenu;
+    /** The Measure tool: its two points are kept per scene tab. */
+    private MeasureTool measure;
     private ToolsDialog toolsDialog;
 
     /** The tool bar: the editor's own tools, with the Wire tool after the notepad (the end of the first row) and the Errors tool after the last of them (the eraser). */
@@ -274,7 +276,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             addPanel(toolbar, group, "lint", new LintTool(this, panel));
             addPanel(toolbar, group, "stats", new StatsTool(this, panel));
             addPanel(toolbar, group, "marks", new BookmarksTool(this, panel));
-            addPanel(toolbar, group, "measure", new MeasureTool(this, panel));
+            addPanel(toolbar, group, "measure", measure = new MeasureTool(this, panel));
             addPanel(toolbar, group, "replace", new ReplaceTool(this, panel));
             captureToolbar(toolbar);
         }
@@ -364,6 +366,10 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         float[] camera;
         com.threerings.projectx.love.data.LoveType type;
         Object extra;
+        /** The tool chosen in the tab, what was selected in its scene, and the Measure tool's two points. */
+        EditorTool tool;
+        com.threerings.tudey.data.TudeySceneModel.Entry[] selection;
+        float[][] measured;
         final javax.swing.JLabel label = new javax.swing.JLabel();
         javax.swing.JComponent component;
         String shown;
@@ -459,6 +465,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             if (fresh) dropNew(before);
             return;
         }
+        if (measure != null && !reverting) measure.points(null); // a scene of its own: nothing measured in it yet
         tabOpened(f);
         endTab();
     }
@@ -475,6 +482,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             if (fresh) dropNew(before);
             return;
         }
+        if (measure != null && !reverting) measure.points(null); // a scene of its own: nothing measured in it yet
         tabOpened(null);
         endTab();
     }
@@ -559,6 +567,9 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         t.camera = cameraState();
         t.type = loveType;
         t.extra = tabState();
+        t.tool = _activeTool;
+        t.selection = getSelection();
+        t.measured = measure == null ? null : measure.points();
     }
 
     /** Shows another tab. */
@@ -588,6 +599,22 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (t.camera != null) setCameraState(t.camera);
         if (t.extra != null) restoreTabState(t.extra);
         t.extra = null;
+        restoreTools(t);
+    }
+
+    /** The tab's tool, selection and measured points again (a tab never shown yet keeps the tool chosen, with nothing selected or measured). */
+    private void restoreTools(Tab t) {
+        if (measure != null) measure.points(t.measured);
+        if (t.tool != null && t.tool != _activeTool) setActiveTool(t.tool);
+        List<com.threerings.tudey.data.TudeySceneModel.Entry> still = new ArrayList<>();
+        if (t.selection != null && _scene != null) for (com.threerings.tudey.data.TudeySceneModel.Entry e : t.selection) {
+            com.threerings.tudey.data.TudeySceneModel.Entry now = _scene.getEntry(e.getKey()); // (as it is now: undone or changed since, or gone)
+            if (now != null) still.add(now);
+        }
+        if (still.size() == 1 && _activeTool == _arrow) _arrow.edit(still.get(0)); // the Select tool shows the properties of the one thing selected
+        else setSelection(still.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+        t.selection = null;
+        t.measured = null;
     }
 
     /** Closes a tab, asking first when its scene has changes. Closing the last tab leaves a new scene. */
@@ -606,6 +633,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             active = n;
             super.newScene();
             tabOpened(null);
+            if (measure != null) measure.points(null);
         } else {
             restore(tabs.get(Math.min(i, tabs.size() - 1)));
         }

@@ -90,6 +90,18 @@ final class MeasureTool extends PanelTool {
         update();
     }
 
+    /** The two points (each scene tab keeps its own): {start, end}, either null. */
+    float[][] points() {
+        return new float[][] {a == null ? null : a.clone(), b == null ? null : b.clone()};
+    }
+
+    /** Puts back what {@link #points} gave (null: none, as a new tab has). */
+    void points(float[][] p) {
+        a = p == null || p[0] == null ? null : p[0].clone();
+        b = p == null || p[1] == null ? null : p[1].clone();
+        update();
+    }
+
     private static String point(String name, float[] p) {
         return String.format(Locale.ROOT, "%s: (%.1f, %.1f)", name, p[0], p[1]);
     }
