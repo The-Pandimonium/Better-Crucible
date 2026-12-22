@@ -60,7 +60,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     private boolean restored = true;
 
     protected ControlledEditor(String scene) {
-        super(scene);
+        super(DarkMode.early(scene)); // the dark look before the window is made
         Controls.onChange(() -> SwingUtilities.invokeLater(this::syncMenus));
     }
 

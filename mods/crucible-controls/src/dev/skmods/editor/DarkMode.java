@@ -70,9 +70,19 @@ public final class DarkMode {
         else SwingUtilities.invokeLater(() -> apply(editor, dark));
     }
 
+    /**
+     * Before the editor makes its window (called in its constructor, after the game set its own look): the dark look when it is wanted, so that
+     * nothing of the window is made in the light look first (it was white at the start, before Dark Mode was applied). Returns its argument.
+     */
+    public static <T> T early(T arg) {
+        if (wanted()) apply(null, true);
+        return arg;
+    }
+
     /** On the Swing thread: the dark look, or the editor's own, for every window; false when it could not be loaded. */
     public static boolean apply(Object editor, boolean dark) {
         if (dark == on) {
+            if (dark) for (Window w : Window.getWindows()) recolor(w, true); // the window made after the look was set early (its own colours)
             view(editor, dark);
             return true;
         }
@@ -100,13 +110,17 @@ public final class DarkMode {
             return false;
         }
         on = dark;
-        generation++;
+        switched = true;
         watch();
-        for (Window w : Window.getWindows()) {
-            SwingUtilities.updateComponentTreeUI(w);
-            mark(w);
-            recolor(w, dark);
-            w.repaint();
+        busy = true; // what the windows' change puts in them is changed with them
+        try {
+            for (Window w : Window.getWindows()) {
+                SwingUtilities.updateComponentTreeUI(w);
+                recolor(w, dark);
+                w.repaint();
+            }
+        } finally {
+            busy = false;
         }
         view(editor, dark);
         return true;
@@ -125,40 +139,60 @@ public final class DarkMode {
     private static final Map<javax.swing.border.TitledBorder, java.awt.Color> titles = new java.util.WeakHashMap<>();
     private static boolean watching;
 
-    /** Components added to a window while dark mode is on get the dark colours too (once). */
     /**
-     * How many times the look was changed. Switching it changes the windows' components, but a tool's panel is in the window only while its tool
-     * is chosen (and other panels come and go too): one that comes back after a switch still had the other look (white lists and trees in the dark),
-     * so a component put in a window gets the look in use when it has not had it yet.
+     * Whether the look was switched yet. Switching it changes the windows' components, but a tool's panel is in the window only while its tool is
+     * chosen (and other panels come and go too): one that comes back after a switch still had the other look (white lists and trees in the dark),
+     * so a component put in a window that still has the other look gets the one in use, at once, before it is painted (changed a moment later,
+     * it showed white first).
      */
-    private static int generation;
-    private static final String LOOK = "skmods.dark.look";
+    private static boolean switched;
+    private static boolean busy;
 
-    private static void fresh(java.awt.Component c) {
-        if (c instanceof javax.swing.JComponent && !Integer.valueOf(generation).equals(((javax.swing.JComponent) c).getClientProperty(LOOK))) {
-            SwingUtilities.updateComponentTreeUI(c);
-            mark(c);
+    /** Whether a component's look is not the one in use (it was made, or last changed, in the other one). */
+    private static boolean stale(javax.swing.JComponent j) {
+        try {
+            Object ui = j.getClass().getMethod("getUI").invoke(j);
+            if (ui == null) return false;
+            Class<?> now = UIManager.getDefaults().getUIClass(j.getUIClassID(), (ClassLoader) UIManager.get("ClassLoader"));
+            return now != null && now != ui.getClass();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
         }
     }
 
-    private static void mark(java.awt.Component c) {
-        if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).putClientProperty(LOOK, generation);
-        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) mark(k);
+    /**
+     * The look in use for whatever in a component has the other one. Only those are changed (a component just made, maybe still being put
+     * together by its parent's look, is left alone), and without laying them out at once (asked for, as Swing does).
+     */
+    private static boolean freshen(java.awt.Component c) {
+        boolean changed = false;
+        if (c instanceof javax.swing.JComponent && stale((javax.swing.JComponent) c)) {
+            ((javax.swing.JComponent) c).updateUI();
+            changed = true;
+        }
+        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) changed |= freshen(k);
+        return changed;
     }
 
-    /** Components put in a window get the look in use (when they have not had it yet) and, in dark mode, the dark colours. */
+    /** Components put in a window get the look in use (when they have the other one) and, in dark mode, the dark colours. */
     private static void watch() {
         if (watching) return;
         watching = true;
         java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
-            if (generation == 0 || !(e instanceof java.awt.event.HierarchyEvent)) return;
+            if (!switched || !(e instanceof java.awt.event.HierarchyEvent)) return;
             java.awt.event.HierarchyEvent h = (java.awt.event.HierarchyEvent) e;
             if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent().getParent() != null) {
+                // a component put in a window off the Swing thread is one of the window being built: the look was set before it (early), and the
+                // editor's start colours the window
+                if (busy || !SwingUtilities.isEventDispatchThread()) return;
                 java.awt.Component c = h.getComponent();
-                SwingUtilities.invokeLater(() -> {
-                    fresh(c);
+                busy = true;
+                try {
+                    if (freshen(c) && c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).revalidate();
                     if (on) recolor(c, true);
-                });
+                } finally {
+                    busy = false;
+                }
             }
         }, java.awt.AWTEvent.HIERARCHY_EVENT_MASK);
     }
