@@ -100,12 +100,165 @@ public final class DarkMode {
             return false;
         }
         on = dark;
+        if (dark) watch();
         for (Window w : Window.getWindows()) {
             SwingUtilities.updateComponentTreeUI(w);
+            recolor(w, dark);
             w.repaint();
         }
         view(editor, dark);
         return true;
+    }
+
+    // ---- the colours the editors set themselves ----
+    //
+    // The game's property editors paint their panels in light greys of their own (238, a little darker for each level of nesting, or a colour of the
+    // config's), title some borders in blue, and the mod's explanations carry colours in their HTML: none of it comes from the look, so the dark look
+    // alone left light panels with light text on them. In dark mode every such light background becomes a dark one (keeping the shades of the
+    // nesting) and every dark text colour a light one; panels made later (an entry selected, a config opened) are changed as they appear, and switching
+    // dark mode off puts the editor's own colours back.
+
+    private static final String BG = "skmods.dark.bg", FG = "skmods.dark.fg", TEXT = "skmods.dark.text", SHOWN = "skmods.dark.shown",
+        HOOKED = "skmods.dark.hooked";
+    private static final Map<javax.swing.border.TitledBorder, java.awt.Color> titles = new java.util.WeakHashMap<>();
+    private static boolean watching;
+
+    /** Components added to a window while dark mode is on get the dark colours too (once). */
+    private static void watch() {
+        if (watching) return;
+        watching = true;
+        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (!on || !(e instanceof java.awt.event.HierarchyEvent)) return;
+            java.awt.event.HierarchyEvent h = (java.awt.event.HierarchyEvent) e;
+            if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent().getParent() != null) {
+                java.awt.Component c = h.getComponent();
+                SwingUtilities.invokeLater(() -> {
+                    if (on) recolor(c, true);
+                });
+            }
+        }, java.awt.AWTEvent.HIERARCHY_EVENT_MASK);
+    }
+
+    /** The dark colours for a component and everything in it, or its own colours back. */
+    public static void recolor(java.awt.Component c, boolean dark) {
+        if (c instanceof java.awt.Canvas) return; // the scene view
+        if (c instanceof javax.swing.JComponent) fix((javax.swing.JComponent) c, dark);
+        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) recolor(k, dark);
+        if (c instanceof javax.swing.JMenu) recolor(((javax.swing.JMenu) c).getPopupMenu(), dark);
+    }
+
+    private static void fix(javax.swing.JComponent j, boolean dark) {
+        if (dark && j.getClientProperty(HOOKED) == null) {
+            // the editors set their colours again (an editor updated, a label's text changed): those get the dark colours too
+            j.putClientProperty(HOOKED, Boolean.TRUE);
+            j.addPropertyChangeListener(ev -> {
+                String p = ev.getPropertyName();
+                if (on && ("background".equals(p) || "foreground".equals(p) || "border".equals(p) || "text".equals(p)))
+                    SwingUtilities.invokeLater(() -> {
+                        if (on) fix(j, true);
+                    });
+            });
+        }
+        // the background (not a button's: a button may show the colour it edits)
+        if (!(j instanceof javax.swing.AbstractButton)) {
+            java.awt.Color bg = j.isBackgroundSet() ? j.getBackground() : null;
+            if (dark) {
+                if (bg != null && !(bg instanceof javax.swing.plaf.UIResource) && lum(bg) > 150) {
+                    j.putClientProperty(BG, bg);
+                    j.setBackground(darken(bg));
+                }
+            } else if (j.getClientProperty(BG) instanceof java.awt.Color) {
+                j.setBackground((java.awt.Color) j.getClientProperty(BG));
+                j.putClientProperty(BG, null);
+            }
+        }
+        // the text's colour
+        java.awt.Color fg = j.isForegroundSet() ? j.getForeground() : null;
+        if (dark) {
+            if (fg != null && !(fg instanceof javax.swing.plaf.UIResource) && lum(fg) < 110) {
+                j.putClientProperty(FG, fg);
+                j.setForeground(lighten(fg));
+            }
+        } else if (j.getClientProperty(FG) instanceof java.awt.Color) {
+            j.setForeground((java.awt.Color) j.getClientProperty(FG));
+            j.putClientProperty(FG, null);
+        }
+        // titled borders (the editors title some in blue)
+        borders(j.getBorder(), dark);
+        // colours in HTML text (the mod's explanations, the selection's name)
+        String text = j instanceof javax.swing.JLabel ? ((javax.swing.JLabel) j).getText()
+            : j instanceof javax.swing.JEditorPane && "text/html".equals(((javax.swing.JEditorPane) j).getContentType()) ? ((javax.swing.JEditorPane) j).getText() : null;
+        if (text != null && text.regionMatches(true, 0, "<html", 0, 5)) {
+            if (dark) {
+                if (!text.equals(j.getClientProperty(SHOWN))) {
+                    String light = lightHtml(text);
+                    if (!light.equals(text)) {
+                        j.putClientProperty(TEXT, text);
+                        j.putClientProperty(SHOWN, light);
+                        setText(j, light);
+                    }
+                }
+            } else if (j.getClientProperty(TEXT) instanceof String) {
+                if (text.equals(j.getClientProperty(SHOWN))) setText(j, (String) j.getClientProperty(TEXT));
+                j.putClientProperty(TEXT, null);
+                j.putClientProperty(SHOWN, null);
+            }
+        }
+    }
+
+    private static void setText(javax.swing.JComponent j, String text) {
+        if (j instanceof javax.swing.JLabel) ((javax.swing.JLabel) j).setText(text);
+        else ((javax.swing.JEditorPane) j).setText(text);
+    }
+
+    private static void borders(javax.swing.border.Border b, boolean dark) {
+        if (b instanceof javax.swing.border.CompoundBorder) {
+            borders(((javax.swing.border.CompoundBorder) b).getOutsideBorder(), dark);
+            borders(((javax.swing.border.CompoundBorder) b).getInsideBorder(), dark);
+        } else if (b instanceof javax.swing.border.TitledBorder) {
+            javax.swing.border.TitledBorder t = (javax.swing.border.TitledBorder) b;
+            java.awt.Color c = t.getTitleColor();
+            if (dark) {
+                if (c != null && !(c instanceof javax.swing.plaf.UIResource) && lum(c) < 110) {
+                    titles.put(t, c);
+                    t.setTitleColor(lighten(c));
+                }
+            } else if (titles.containsKey(t)) {
+                t.setTitleColor(titles.remove(t));
+            }
+            borders(t.getBorder(), dark);
+        }
+    }
+
+    /** The colours of an HTML text that are too dark to read on a dark panel, lightened. */
+    static String lightHtml(String html) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("#([0-9a-fA-F]{6})\\b").matcher(html);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            java.awt.Color c = new java.awt.Color(Integer.parseInt(m.group(1), 16));
+            java.awt.Color n = lum(c) < 110 ? lighten(c) : c;
+            m.appendReplacement(out, String.format("#%02x%02x%02x", n.getRed(), n.getGreen(), n.getBlue()));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    static int lum(java.awt.Color c) {
+        return (int) (0.299 * c.getRed() + 0.587 * c.getGreen() + 0.114 * c.getBlue());
+    }
+
+    /** A light panel colour as a dark one: 238 (the editors' panel grey) becomes 60, the look's own; darker shades become a little lighter. */
+    static java.awt.Color darken(java.awt.Color c) {
+        int l = Math.max(1, lum(c));
+        float k = Math.max(35, Math.min(110, 298 - l)) / (float) l;
+        return new java.awt.Color(Math.min(255, Math.round(c.getRed() * k)), Math.min(255, Math.round(c.getGreen() * k)),
+            Math.min(255, Math.round(c.getBlue() * k)), c.getAlpha());
+    }
+
+    /** A dark text colour as a light one of the same hue (blue becomes a light blue). */
+    static java.awt.Color lighten(java.awt.Color c) {
+        return new java.awt.Color(c.getRed() + (255 - c.getRed()) * 55 / 100, c.getGreen() + (255 - c.getGreen()) * 55 / 100,
+            c.getBlue() + (255 - c.getBlue()) * 55 / 100, c.getAlpha());
     }
 
     /** The SpiralView stylesheet (fonts, focus colours), when the module is there; what it changes is noted so that it can be put back. */

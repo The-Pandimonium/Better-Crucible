@@ -19514,6 +19514,7 @@ CLASS com/threerings/projectx/admin/data/ClientTimingsFailure
 CLASS com/threerings/projectx/admin/data/ClientTimingsObject
 CLASS com/threerings/projectx/admin/data/CoinExchangeConfigObject
 CLASS com/threerings/projectx/admin/data/CostsConfigObject
+CLASS com/threerings/projectx/admin/data/CrucibleConfigObject
 CLASS com/threerings/projectx/admin/data/DebugConfigObject
 CLASS com/threerings/projectx/admin/data/DepotConfigObject
 	CLASS DepotCatalog
@@ -23139,19 +23140,19 @@ CLASS com/threerings/swing/LogPanel
 	FIELD cgT _panels Ljava/util/List;
 	METHOD actionPerformed (Ljava/awt/event/ActionEvent;)V
 		ARG 1 event
-	METHOD akX maybeAddHandler ()V
+	METHOD akU maybeAddHandler ()V
 	CLASS LogDialog
 		METHOD actionPerformed (Ljava/awt/event/ActionEvent;)V
 			ARG 1 event
 		METHOD setVisible (Z)V
 			ARG 1 visible
 CLASS com/threerings/swing/PrefsTree
-	METHOD akY getRootNode ()Lcom/threerings/swing/PrefsTreeNode;
-	METHOD akZ getSelectedNode ()Lcom/threerings/swing/PrefsTreeNode;
+	METHOD akV getRootNode ()Lcom/threerings/swing/PrefsTreeNode;
+	METHOD akW getSelectedNode ()Lcom/threerings/swing/PrefsTreeNode;
 	METHOD o insertNewNode (Ljava/lang/String;Ljava/lang/Object;)V
 		ARG 1 name
 		ARG 2 value
-	METHOD ala removeSelectedNode ()V
+	METHOD akX removeSelectedNode ()V
 	METHOD a removeNodeFromParent (Lcom/threerings/swing/PrefsTreeNode;)V
 		ARG 1 node
 	METHOD a insertNodeInto (Lcom/threerings/swing/PrefsTreeNode;Lcom/threerings/swing/PrefsTreeNode;)V
@@ -23192,8 +23193,8 @@ CLASS com/threerings/swing/PrefsTreeNode
 	METHOD bi decode (Ljava/lang/String;)Ljava/lang/String;
 		ARG 0 name
 CLASS com/threerings/swing/PrintStreamDialog
-	METHOD alb getPrintStream ()Ljava/io/PrintStream;
-	METHOD alc maybeShow ()V
+	METHOD akY getPrintStream ()Ljava/io/PrintStream;
+	METHOD akZ maybeShow ()V
 	CLASS 1
 CLASS com/threerings/swing/a
 CLASS com/threerings/swing/b
@@ -23498,7 +23499,7 @@ CLASS com/threerings/tudey/config/ActorSpriteConfig
 			ARG 1 model
 	CLASS Moving
 		FIELD ckJ _idleWeights Ljava/lang/ref/SoftReference;
-		METHOD amn getIdleWeights ()[F
+		METHOD amk getIdleWeights ()[F
 		METHOD a getPreloads (Lcom/threerings/config/ConfigManager;Lcom/threerings/opengl/util/PreloadableSet;)V
 			ARG 1 cfgmgr
 			ARG 2 preloads
@@ -23674,14 +23675,14 @@ CLASS com/threerings/tudey/config/ConditionConfig
 	CLASS MultiSubConditionConfig
 		METHOD setGrouped (Ljava/util/List;)V
 			ARG 1 values
-		METHOD amo getSubConditions ()Ljava/util/List;
+		METHOD aml getSubConditions ()Ljava/util/List;
 	CLASS Not
 		METHOD setGrouped (Ljava/util/List;)V
 			ARG 1 values
-		METHOD amo getSubConditions ()Ljava/util/List;
+		METHOD aml getSubConditions ()Ljava/util/List;
 	CLASS Random
 	CLASS SubConditionConfig
-		METHOD amo getSubConditions ()Ljava/util/List;
+		METHOD aml getSubConditions ()Ljava/util/List;
 	CLASS Tagged
 CLASS com/threerings/tudey/config/EffectConfig
 	METHOD a createEffect (Lcom/threerings/config/ConfigReference;ILcom/threerings/tudey/data/EntityKey;Lcom/threerings/math/Vector2f;F)Lcom/threerings/tudey/data/effect/Effect;
@@ -23813,7 +23814,7 @@ CLASS com/threerings/tudey/config/GroundConfig
 			ARG 4 x
 			ARG 5 y
 			ARG 6 elevation
-		METHOD amp getOtherPatterns ()[I
+		METHOD amm getOtherPatterns ()[I
 CLASS com/threerings/tudey/config/HandlerConfig
 	FIELD ckN EMPTY_ARRAY [Lcom/threerings/tudey/config/HandlerConfig;
 	METHOD a getPreloads (Lcom/threerings/config/ConfigManager;Lcom/threerings/opengl/util/PreloadableSet;)V
@@ -23902,8 +23903,8 @@ CLASS com/threerings/tudey/config/PaintableConfig
 		FIELD ckP _orientations [Z
 		METHOD hP getRotations (I)I
 			ARG 1 pattern
-		METHOD amq getPatterns ()[I
-		METHOD amr getOrientations ()[Z
+		METHOD amn getPatterns ()[I
+		METHOD amo getOrientations ()[Z
 	CLASS Tile
 		FIELD ckQ _rotations [Lcom/threerings/tudey/config/PaintableConfig$a;
 		METHOD b matches (Lcom/threerings/tudey/data/TudeySceneModel$TileEntry;I)Z
@@ -24019,7 +24020,7 @@ CLASS com/threerings/tudey/config/PlaceableConfig
 			ARG 3 impl
 	CLASS Original
 		METHOD Rq getCollisionFlags ()I
-		METHOD ams getDirectionFlags ()I
+		METHOD amp getDirectionFlags ()I
 		METHOD a getPreloads (Lcom/threerings/config/ConfigManager;Lcom/threerings/opengl/util/PreloadableSet;)V
 			ARG 1 cfgmgr
 			ARG 2 preloads
@@ -24031,7 +24032,7 @@ CLASS com/threerings/tudey/config/PlaceableConfig
 			ARG 3 impl
 	CLASS Prop
 		METHOD Rq getCollisionFlags ()I
-		METHOD ams getDirectionFlags ()I
+		METHOD amp getDirectionFlags ()I
 		METHOD a getPreloads (Lcom/threerings/config/ConfigManager;Lcom/threerings/opengl/util/PreloadableSet;)V
 			ARG 1 cfgmgr
 			ARG 2 preloads
@@ -24079,7 +24080,7 @@ CLASS com/threerings/tudey/config/ScriptConfig
 	CLASS SetSpeed
 	CLASS Wait
 CLASS com/threerings/tudey/config/TagConfig
-	METHOD amt getTags ()[Ljava/lang/String;
+	METHOD amq getTags ()[Ljava/lang/String;
 	METHOD ha hasTag (Ljava/lang/String;)Z
 		ARG 1 tag
 CLASS com/threerings/tudey/config/TargetConfig
@@ -24164,7 +24165,7 @@ CLASS com/threerings/tudey/config/TileConfig
 			ARG 3 rotation
 			ARG 4 tx
 			ARG 5 ty
-		METHOD amu getLogicClassName ()Ljava/lang/String;
+		METHOD amr getLogicClassName ()Ljava/lang/String;
 		METHOD a getPreloads (Lcom/threerings/config/ConfigManager;Lcom/threerings/opengl/util/PreloadableSet;)V
 			ARG 1 cfgmgr
 			ARG 2 preloads
@@ -24238,9 +24239,9 @@ CLASS com/threerings/tudey/data/InputEnqueueEvent
 	METHOD bv notifyListener (Ljava/lang/Object;)V
 		ARG 1 listener
 CLASS com/threerings/tudey/data/InputFrame
-	METHOD alJ getTimestamp ()I
+	METHOD alG getTimestamp ()I
 	METHOD tR getRotation ()F
-	METHOD amv getDirection ()F
+	METHOD ams getDirection ()F
 	METHOD bT isSet (I)Z
 		ARG 1 flag
 	METHOD Qy getApproximateSize ()I
@@ -24257,11 +24258,11 @@ CLASS com/threerings/tudey/data/TudeySceneConfig
 		ARG 1 dest
 		ARG 2 outer
 	METHOD nj createController ()Lcom/threerings/crowd/client/t;
-	METHOD amw clone ()Lcom/threerings/tudey/data/TudeySceneConfig;
+	METHOD amt clone ()Lcom/threerings/tudey/data/TudeySceneConfig;
 	METHOD equals (Ljava/lang/Object;)Z
 		ARG 1 other
 CLASS com/threerings/tudey/data/TudeySceneMarshaller
-	METHOD amx enteredPlace ()V
+	METHOD amu enteredPlace ()V
 	METHOD ex setTarget (I)V
 		ARG 1 arg1
 	METHOD p submitActorRequest (ILjava/lang/String;)V
@@ -24289,7 +24290,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 	FIELD cls _rect Lcom/threerings/math/Rect;
 	FIELD ckz _quad Lcom/threerings/tudey/shape/h;
 	FIELD clt _intersecting Ljava/util/ArrayList;
-	FIELD bAs _penetration Lcom/threerings/math/Vector2f;
+	FIELD bAt _penetration Lcom/threerings/math/Vector2f;
 	FIELD clu _point Lcom/threerings/tudey/shape/g;
 	METHOD init (Lcom/threerings/config/ConfigManager;)V
 		ARG 1 cfgmgr
@@ -24303,13 +24304,13 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 		ARG 1 name
 	METHOD hb setNotes (Ljava/lang/String;)V
 		ARG 1 notes
-	METHOD amy getNotes ()Ljava/lang/String;
+	METHOD amv getNotes ()Ljava/lang/String;
 	METHOD a setPlaceConfig (Lcom/threerings/tudey/data/TudeySceneConfig;)V
 		ARG 1 config
-	METHOD amz getPlaceConfig ()Lcom/threerings/tudey/data/TudeySceneConfig;
-	METHOD amA getTileCoords ()Ljava/util/Set;
-	METHOD amB getCollisionFlags ()Lcom/threerings/tudey/util/CoordIntMap;
-	METHOD amC getDirectionFlags ()Lcom/threerings/tudey/c/c;
+	METHOD amw getPlaceConfig ()Lcom/threerings/tudey/data/TudeySceneConfig;
+	METHOD amx getTileCoords ()Ljava/util/Set;
+	METHOD amy getCollisionFlags ()Lcom/threerings/tudey/util/CoordIntMap;
+	METHOD amz getDirectionFlags ()Lcom/threerings/tudey/c/c;
 	METHOD a addEntry (Lcom/threerings/tudey/data/TudeySceneModel$Entry;I)Z
 		ARG 1 entry
 		ARG 2 layer
@@ -24325,7 +24326,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 		ARG 1 key
 	METHOD hc getTaggedEntries (Ljava/lang/String;)Ljava/util/List;
 		ARG 1 tag
-	METHOD amD getEntries ()Ljava/util/Collection;
+	METHOD amA getEntries ()Ljava/util/Collection;
 	METHOD cm getEntries (Ljava/lang/Class;)Ljava/lang/Iterable;
 		ARG 1 clazz
 	METHOD a getEntries (Lcom/threerings/tudey/shape/Shape;Lcom/google/common/base/u;Ljava/util/Collection;)V
@@ -24351,7 +24352,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 	METHOD q renameLayer (ILjava/lang/String;)V
 		ARG 1 layer
 		ARG 2 name
-	METHOD amE getLayers ()Ljava/util/List;
+	METHOD amB getLayers ()Ljava/util/List;
 	METHOD hS isLayerEmpty (I)Z
 		ARG 1 layer
 	METHOD hT removeLayer (I)V
@@ -24368,7 +24369,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 	METHOD bp getPaint (II)Lcom/threerings/tudey/data/TudeySceneModel$Paint;
 		ARG 1 x
 		ARG 2 y
-	METHOD amF clearPaint ()V
+	METHOD amC clearPaint ()V
 	METHOD a getPreloads (Lcom/threerings/opengl/util/PreloadableSet;)V
 		ARG 1 preloads
 	METHOD validateReferences (Lcom/threerings/editor/a/d;)Z
@@ -24381,7 +24382,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 		ARG 1 out
 	METHOD readObject (Lcom/threerings/io/v;)V
 		ARG 1 in
-	METHOD amG getData ()[B
+	METHOD amD getData ()[B
 	METHOD setDirty (Z)V
 		ARG 1 dirty
 	METHOD a collides (Lcom/threerings/tudey/data/actor/Actor;Lcom/threerings/tudey/shape/Shape;)Z
@@ -24398,7 +24399,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 	METHOD b getDirections (Lcom/threerings/tudey/data/actor/Actor;Lcom/threerings/tudey/shape/Shape;)I
 		ARG 1 actor
 		ARG 2 shape
-	METHOD amH clone ()Lcom/threerings/tudey/data/TudeySceneModel;
+	METHOD amE clone ()Lcom/threerings/tudey/data/TudeySceneModel;
 	METHOD b add (Lcom/threerings/tudey/data/TudeySceneModel$Entry;I)Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 		ARG 1 entry
 		ARG 2 layer
@@ -24455,7 +24456,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 cfgmgr
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
 		METHOD a getBounds (Lcom/threerings/config/ConfigManager;Lcom/threerings/math/Rect;)V
@@ -24483,14 +24484,14 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 		METHOD f createSprite (Lcom/threerings/tudey/util/n;Lcom/threerings/tudey/a/i;)Lcom/threerings/tudey/a/b/h;
 			ARG 1 ctx
 			ARG 2 view
-		METHOD amL isReversed ()Z
+		METHOD amI isReversed ()Z
 	CLASS Entry
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
-		METHOD amM getElevation ()I
+		METHOD amJ getElevation ()I
 		METHOD a getBounds (Lcom/threerings/config/ConfigManager;Lcom/threerings/math/Rect;)V
 			ARG 1 cfgmgr
 			ARG 2 result
@@ -24528,7 +24529,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 cfgmgr
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
 		METHOD ar getTags (Lcom/threerings/config/ConfigManager;)[Ljava/lang/String;
@@ -24558,7 +24559,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 cfgmgr
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
 		METHOD a getBounds (Lcom/threerings/config/ConfigManager;Lcom/threerings/math/Rect;)V
@@ -24595,10 +24596,10 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 cfgmgr
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
-		METHOD amM getElevation ()I
+		METHOD amJ getElevation ()I
 		METHOD a getBounds (Lcom/threerings/config/ConfigManager;Lcom/threerings/math/Rect;)V
 			ARG 1 cfgmgr
 			ARG 2 result
@@ -24630,7 +24631,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 2 view
 	CLASS TileConfigMapping
 	CLASS TileEntry
-		METHOD amN getLocation ()Lcom/threerings/tudey/util/Coord;
+		METHOD amK getLocation ()Lcom/threerings/tudey/util/Coord;
 		METHOD setTileLoc (Ljava/lang/String;)V
 			ARG 1 s
 		METHOD ic encode (I)I
@@ -24657,10 +24658,10 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 3 y
 		METHOD e setReference (Lcom/threerings/config/ConfigReference;)V
 			ARG 1 reference
-		METHOD amK getReferenceType ()Ljava/lang/Class;
+		METHOD amH getReferenceType ()Ljava/lang/Class;
 		METHOD aq isValid (Lcom/threerings/config/ConfigManager;)Z
 			ARG 1 cfgmgr
-		METHOD amM getElevation ()I
+		METHOD amJ getElevation ()I
 		METHOD a getBounds (Lcom/threerings/config/ConfigManager;Lcom/threerings/math/Rect;)V
 			ARG 1 cfgmgr
 			ARG 2 result
@@ -24689,7 +24690,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 x
 			ARG 2 y
 			ARG 3 z
-		METHOD amO createVector ()Lcom/threerings/math/Vector2f;
+		METHOD amL createVector ()Lcom/threerings/math/Vector2f;
 		METHOD g transform (Lcom/threerings/math/Matrix4f;)V
 			ARG 1 matrix
 	CLASS a LayerObserver
@@ -24706,7 +24707,7 @@ CLASS com/threerings/tudey/data/TudeySceneModel
 			ARG 1 oentry
 	CLASS c
 CLASS com/threerings/tudey/data/TudeySceneObject
-	METHOD amP getFirstPawnId ()I
+	METHOD amM getFirstPawnId ()I
 	METHOD ie getOccupantInfo (I)Lcom/threerings/tudey/data/TudeyOccupantInfo;
 		ARG 1 pawnId
 	METHOD a enqueueInputReliable (II[Lcom/threerings/tudey/data/InputFrame;)V
@@ -24726,10 +24727,10 @@ CLASS com/threerings/tudey/data/actor/Active
 		ARG 2 started
 	METHOD if setActivity (I)V
 		ARG 1 activity
-	METHOD amQ getActivity ()I
+	METHOD amN getActivity ()I
 	METHOD ig setActivityStarted (I)V
 		ARG 1 started
-	METHOD amR getActivityStarted ()I
+	METHOD amO getActivityStarted ()I
 	METHOD a interpolate (Lcom/threerings/tudey/data/actor/Actor;IIILcom/threerings/tudey/data/actor/Actor;)Lcom/threerings/tudey/data/actor/Actor;
 		ARG 1 other
 		ARG 2 start
@@ -24754,12 +24755,12 @@ CLASS com/threerings/tudey/data/actor/Actor
 	METHOD setConfig (Lcom/threerings/config/ConfigReference;)V
 		ARG 1 config
 	METHOD PF getConfig ()Lcom/threerings/config/ConfigReference;
-	METHOD amS getOriginal ()Lcom/threerings/tudey/config/ActorConfig$Original;
+	METHOD amP getOriginal ()Lcom/threerings/tudey/config/ActorConfig$Original;
 	METHOD vP getId ()I
-	METHOD amT getCreated ()I
+	METHOD amQ getCreated ()I
 	METHOD ih setDestroyed (I)V
 		ARG 1 destroyed
-	METHOD amU getDestroyed ()I
+	METHOD amR getDestroyed ()I
 	METHOD tQ getTranslation ()Lcom/threerings/math/Vector2f;
 	METHOD aj setRotation (F)V
 		ARG 1 rotation
@@ -24807,17 +24808,17 @@ CLASS com/threerings/tudey/data/actor/Actor
 	METHOD equals (Ljava/lang/Object;)Z
 		ARG 1 other
 CLASS com/threerings/tudey/data/actor/Agent
-	METHOD amW getTurnDirection ()I
+	METHOD amT getTurnDirection ()I
 	METHOD Nw getTurnRate ()F
 CLASS com/threerings/tudey/data/actor/EntryState
 	METHOD Wy getStateEntered ()I
 CLASS com/threerings/tudey/data/actor/Mobile
 	METHOD bt setDirection (F)V
 		ARG 1 direction
-	METHOD amv getDirection ()F
-	METHOD amX getMaxStep ()F
-	METHOD amY getMaxStepSquared ()F
-	METHOD amW getTurnDirection ()I
+	METHOD ams getDirection ()F
+	METHOD amU getMaxStep ()F
+	METHOD amV getMaxStepSquared ()F
+	METHOD amT getTurnDirection ()I
 	METHOD Nw getTurnRate ()F
 	METHOD a step (FII)V
 		ARG 1 elapsed
@@ -24846,7 +24847,7 @@ CLASS com/threerings/tudey/data/actor/b
 	CLASS a
 CLASS com/threerings/tudey/data/actor/c
 CLASS com/threerings/tudey/data/actor/d com/threerings/tudey/data/actor/HasActor
-	METHOD alS getActor ()Lcom/threerings/tudey/data/actor/Actor;
+	METHOD alP getActor ()Lcom/threerings/tudey/data/actor/Actor;
 CLASS com/threerings/tudey/data/actor/e
 CLASS com/threerings/tudey/data/b
 CLASS com/threerings/tudey/data/c
@@ -24857,8 +24858,8 @@ CLASS com/threerings/tudey/data/effect/Effect
 	METHOD init (Lcom/threerings/config/ConfigManager;)V
 		ARG 1 cfgmgr
 	METHOD PF getConfig ()Lcom/threerings/config/ConfigReference;
-	METHOD alJ getTimestamp ()I
-	METHOD amZ getTarget ()Lcom/threerings/tudey/data/EntityKey;
+	METHOD alG getTimestamp ()I
+	METHOD amW getTarget ()Lcom/threerings/tudey/data/EntityKey;
 	METHOD tQ getTranslation ()Lcom/threerings/math/Vector2f;
 	METHOD tR getRotation ()F
 	METHOD lv getExpiry ()I
@@ -24871,16 +24872,16 @@ CLASS com/threerings/tudey/dobj/ActorDelta
 	METHOD readObject (Lcom/threerings/io/v;)V
 		ARG 1 in
 CLASS com/threerings/tudey/dobj/SceneDeltaEvent
-	METHOD ana getSceneOid ()I
-	METHOD anb getAcknowledge ()I
-	METHOD anc getPing ()S
-	METHOD and getReference ()I
-	METHOD alJ getTimestamp ()I
-	METHOD ane getElapsed ()S
-	METHOD anf getAddedActors ()[Lcom/threerings/tudey/data/actor/Actor;
-	METHOD ang getUpdatedActorDeltas ()[Lcom/threerings/tudey/dobj/ActorDelta;
-	METHOD anh getRemovedActorIds ()[I
-	METHOD ani getEffectsFired ()[Lcom/threerings/tudey/data/effect/Effect;
+	METHOD amX getSceneOid ()I
+	METHOD amY getAcknowledge ()I
+	METHOD amZ getPing ()S
+	METHOD ana getReference ()I
+	METHOD alG getTimestamp ()I
+	METHOD anb getElapsed ()S
+	METHOD anc getAddedActors ()[Lcom/threerings/tudey/data/actor/Actor;
+	METHOD and getUpdatedActorDeltas ()[Lcom/threerings/tudey/dobj/ActorDelta;
+	METHOD ane getRemovedActorIds ()[I
+	METHOD anf getEffectsFired ()[Lcom/threerings/tudey/data/effect/Effect;
 	METHOD b applyToObject (Lcom/threerings/presents/dobj/DObject;)Z
 		ARG 1 target
 	METHOD bv notifyListener (Ljava/lang/Object;)V
@@ -24893,7 +24894,7 @@ CLASS com/threerings/tudey/dobj/a com/threerings/tudey/dobj/SceneDeltaListener
 CLASS com/threerings/tudey/editor/swing/ActorFlagEditor
 CLASS com/threerings/tudey/shape/Shape
 	FIELD clR _bounds Lcom/threerings/math/Rect;
-	METHOD anq getBounds ()Lcom/threerings/math/Rect;
+	METHOD ann getBounds ()Lcom/threerings/math/Rect;
 	METHOD tM getCenter ()Lcom/threerings/math/Vector2f;
 	METHOD d getCenter (Lcom/threerings/math/Vector2f;)Lcom/threerings/math/Vector2f;
 		ARG 1 result
@@ -24985,8 +24986,8 @@ CLASS com/threerings/tudey/shape/Shape
 CLASS com/threerings/tudey/shape/a com/threerings/tudey/shape/Capsule
 	FIELD clK _start Lcom/threerings/math/Vector2f;
 	FIELD clL _end Lcom/threerings/math/Vector2f;
-	METHOD ank getStart ()Lcom/threerings/math/Vector2f;
-	METHOD anl getEnd ()Lcom/threerings/math/Vector2f;
+	METHOD anh getStart ()Lcom/threerings/math/Vector2f;
+	METHOD ani getEnd ()Lcom/threerings/math/Vector2f;
 	METHOD f contains (Lcom/threerings/math/Vector2f;)Z
 		ARG 1 pt
 	METHOD o contains (FF)Z
@@ -25131,8 +25132,8 @@ CLASS com/threerings/tudey/shape/b com/threerings/tudey/shape/Circle
 		ARG 3 r2
 CLASS com/threerings/tudey/shape/c com/threerings/tudey/shape/Compound
 	FIELD clM _shapes [Lcom/threerings/tudey/shape/Shape;
-	METHOD anm getShapeCount ()I
-	METHOD ann getShapes ()[Lcom/threerings/tudey/shape/Shape;
+	METHOD anj getShapeCount ()I
+	METHOD ank getShapes ()[Lcom/threerings/tudey/shape/Shape;
 	METHOD d getCenter (Lcom/threerings/math/Vector2f;)Lcom/threerings/math/Vector2f;
 		ARG 1 result
 	METHOD a transform (Lcom/threerings/math/Transform2D;Lcom/threerings/tudey/shape/Shape;)Lcom/threerings/tudey/shape/Shape;
@@ -25194,61 +25195,61 @@ CLASS com/threerings/tudey/shape/c com/threerings/tudey/shape/Compound
 CLASS com/threerings/tudey/shape/config/ShapeConfig
 	FIELD clV _solidList Ljava/lang/ref/SoftReference;
 	FIELD clW _outlineList Ljava/lang/ref/SoftReference;
-	METHOD alN getShape ()Lcom/threerings/tudey/shape/Shape;
+	METHOD alK getShape ()Lcom/threerings/tudey/shape/Shape;
 	METHOD a getList (Lcom/threerings/opengl/util/d;Z)Lcom/threerings/opengl/renderer/e;
 		ARG 1 ctx
 		ARG 2 outline
-	METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+	METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 	METHOD dt draw (Z)V
 		ARG 1 outline
 	CLASS Capsule
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Circle
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Compound
 		METHOD setGrouped (Ljava/util/List;)V
 			ARG 1 values
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Global
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS None
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Point
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Polygon
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Rectangle
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Segment
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS Transformed
 		METHOD setGrouped (Ljava/util/List;)V
 			ARG 1 values
-		METHOD ans createShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD anp createShape ()Lcom/threerings/tudey/shape/Shape;
 		METHOD dt draw (Z)V
 			ARG 1 outline
 	CLASS TransformedShape
-		METHOD alN getShape ()Lcom/threerings/tudey/shape/Shape;
+		METHOD alK getShape ()Lcom/threerings/tudey/shape/Shape;
 	CLASS Vertex
-		METHOD amO createVector ()Lcom/threerings/math/Vector2f;
+		METHOD amL createVector ()Lcom/threerings/math/Vector2f;
 CLASS com/threerings/tudey/shape/config/ShapeModelConfig
 	METHOD preload (Lcom/threerings/opengl/util/d;)V
 		ARG 1 ctx
@@ -25332,8 +25333,8 @@ CLASS com/threerings/tudey/shape/h com/threerings/tudey/shape/Polygon
 CLASS com/threerings/tudey/shape/i com/threerings/tudey/shape/Segment
 	FIELD clK _start Lcom/threerings/math/Vector2f;
 	FIELD clL _end Lcom/threerings/math/Vector2f;
-	METHOD ank getStart ()Lcom/threerings/math/Vector2f;
-	METHOD anl getEnd ()Lcom/threerings/math/Vector2f;
+	METHOD anh getStart ()Lcom/threerings/math/Vector2f;
+	METHOD ani getEnd ()Lcom/threerings/math/Vector2f;
 	METHOD F intersects (Lcom/threerings/math/Vector2f;)Z
 		ARG 1 pt
 	METHOD g intersects (Lcom/threerings/math/Vector2f;Lcom/threerings/math/Vector2f;)Z
@@ -25415,7 +25416,7 @@ CLASS com/threerings/tudey/shape/j com/threerings/tudey/shape/ShapeElement
 		ARG 1 config
 	METHOD d setLocalShape (Lcom/threerings/tudey/shape/Shape;)V
 		ARG 1 shape
-	METHOD anr getLocalShape ()Lcom/threerings/tudey/shape/Shape;
+	METHOD ano getLocalShape ()Lcom/threerings/tudey/shape/Shape;
 	METHOD f getNearestPoint (Lcom/threerings/math/Vector2f;Lcom/threerings/math/Vector2f;)V
 		ARG 1 point
 		ARG 2 result
@@ -25456,7 +25457,7 @@ CLASS com/threerings/tudey/tools/AreaDefiner
 		ARG 1 oentry
 	METHOD a setMouseLocation (Lcom/threerings/tudey/data/TudeySceneModel$Vertex;)V
 		ARG 1 vertex
-	METHOD anv release ()V
+	METHOD ans release ()V
 	METHOD a insertVertex (Lcom/threerings/tudey/data/TudeySceneModel$AreaEntry;I)V
 		ARG 1 entry
 		ARG 2 idx
@@ -25495,8 +25496,8 @@ CLASS com/threerings/tudey/tools/BaseMover
 		ARG 1 event
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
-	METHOD anx placeEntries ()[Lcom/threerings/tudey/data/TudeySceneModel$Entry;
+	METHOD ant updateCursor ()V
+	METHOD anu placeEntries ()[Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 	METHOD a transform ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;Lcom/threerings/math/Transform3D;)[Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 		ARG 1 entries
 		ARG 2 transform
@@ -25511,8 +25512,8 @@ CLASS com/threerings/tudey/tools/ConfigTool
 		ARG 1 event
 	METHOD j sceneChanged (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
-	METHOD any addSnapStyleSelector ()V
-	METHOD anz getSnapStyle ()Lcom/threerings/tudey/tools/ConfigTool$SnapStyle;
+	METHOD anv addSnapStyleSelector ()V
+	METHOD anw getSnapStyle ()Lcom/threerings/tudey/tools/ConfigTool$SnapStyle;
 	METHOD d referenceChanged (Lcom/threerings/config/ConfigReference;)V
 		ARG 1 ref
 	CLASS EditableReference
@@ -25537,7 +25538,7 @@ CLASS com/threerings/tudey/tools/EditorTool
 	METHOD me activate ()V
 	METHOD j sceneChanged (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
-	METHOD anD allowsMouseCamera ()Z
+	METHOD anA allowsMouseCamera ()Z
 	METHOD tick (F)V
 		ARG 1 elapsed
 	METHOD b entryAdded (Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
@@ -25582,7 +25583,7 @@ CLASS com/threerings/tudey/tools/Eraser
 		ARG 1 elapsed
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
+	METHOD ant updateCursor ()V
 	CLASS Options
 CLASS com/threerings/tudey/tools/Eyedropper
 	METHOD mouseReleased (Ljava/awt/event/MouseEvent;)V
@@ -25592,7 +25593,7 @@ CLASS com/threerings/tudey/tools/GlobalEditor
 		ARG 1 event
 	METHOD actionPerformed (Ljava/awt/event/ActionEvent;)V
 		ARG 1 event
-	METHOD anD allowsMouseCamera ()Z
+	METHOD anA allowsMouseCamera ()Z
 	METHOD j sceneChanged (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
 	METHOD b entryAdded (Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
@@ -25605,9 +25606,9 @@ CLASS com/threerings/tudey/tools/GlobalEditor
 	METHOD k entryLayerWasSet (Ljava/lang/Object;I)V
 		ARG 1 key
 		ARG 2 layer
-	METHOD anE updateShownGlobals ()V
-	METHOD anF importGlobals ()V
-	METHOD anG exportGlobals ()V
+	METHOD anB updateShownGlobals ()V
+	METHOD anC importGlobals ()V
+	METHOD anD exportGlobals ()V
 	CLASS EditableGlobals
 		METHOD io getGlobal (I)Lcom/threerings/tudey/data/TudeySceneModel$GlobalEntry;
 			ARG 1 id
@@ -25620,7 +25621,7 @@ CLASS com/threerings/tudey/tools/GroundBrush
 		ARG 1 event
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
+	METHOD ant updateCursor ()V
 	METHOD e paintGround (ZZ)V
 		ARG 1 paint
 		ARG 2 revise
@@ -25636,10 +25637,10 @@ CLASS com/threerings/tudey/tools/LayerChanger
 		ARG 1 event
 	METHOD mouseReleased (Ljava/awt/event/MouseEvent;)V
 		ARG 1 event
-	METHOD anH selectMouseEntry ()V
+	METHOD anE selectMouseEntry ()V
 	METHOD du processSelection (Z)V
 		ARG 1 copy
-	METHOD anI updateLayers ()V
+	METHOD anF updateLayers ()V
 	CLASS 1
 	CLASS 2
 	CLASS a LayerInfo
@@ -25648,7 +25649,7 @@ CLASS com/threerings/tudey/tools/LayerChanger
 		METHOD equals (Ljava/lang/Object;)Z
 			ARG 1 other
 CLASS com/threerings/tudey/tools/LayerTableModel
-	METHOD anJ getTable ()Ljavax/swing/JTable;
+	METHOD anG getTable ()Ljavax/swing/JTable;
 	METHOD g setScene (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
 	METHOD D addLayer (Ljava/lang/String;I)I
@@ -25656,7 +25657,7 @@ CLASS com/threerings/tudey/tools/LayerTableModel
 		ARG 2 position
 	METHOD hT removeLayer (I)V
 		ARG 1 layer
-	METHOD anK getLayerVisibility ()Ljava/util/List;
+	METHOD anH getLayerVisibility ()Ljava/util/List;
 	METHOD getValueAt (II)Ljava/lang/Object;
 		ARG 1 row
 		ARG 2 column
@@ -25698,18 +25699,18 @@ CLASS com/threerings/tudey/tools/LayerTableModel
 CLASS com/threerings/tudey/tools/Layers
 	METHOD a addChangeListener (Ljavax/swing/event/ChangeListener;)V
 		ARG 1 listener
-	METHOD anL getSelectedLayer ()I
+	METHOD anI getSelectedLayer ()I
 	METHOD ip setSelectedLayer (I)V
 		ARG 1 layer
 	METHOD dv selectLayer (Z)V
 		ARG 1 next
-	METHOD anK getLayerVisibility ()Ljava/util/List;
-	METHOD anM getVisibleLayers ()Ljava/util/List;
+	METHOD anH getLayerVisibility ()Ljava/util/List;
+	METHOD anJ getVisibleLayers ()Ljava/util/List;
 	METHOD j sceneChanged (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
 	METHOD iq layerWasSelected (I)V
 		ARG 1 layer
-	METHOD anN mergeVisible ()V
+	METHOD anK mergeVisible ()V
 	METHOD ag confirm (Ljava/lang/String;Ljava/lang/String;)Z
 		ARG 1 title
 		ARG 2 message
@@ -25735,8 +25736,8 @@ CLASS com/threerings/tudey/tools/Palette
 		ARG 1 event
 	METHOD actionPerformed (Ljava/awt/event/ActionEvent;)V
 		ARG 1 event
-	METHOD anO importPalette ()V
-	METHOD anP exportPalette ()V
+	METHOD anL importPalette ()V
+	METHOD anM exportPalette ()V
 	METHOD b merge (Lcom/threerings/swing/PrefsTreeNode;Lcom/threerings/swing/PrefsTreeNode;)V
 		ARG 1 onode
 		ARG 2 nnode
@@ -25754,7 +25755,7 @@ CLASS com/threerings/tudey/tools/PathDefiner
 		ARG 1 oentry
 	METHOD a setMouseLocation (Lcom/threerings/tudey/data/TudeySceneModel$Vertex;)V
 		ARG 1 vertex
-	METHOD anv release ()V
+	METHOD ans release ()V
 	METHOD a insertVertex (Lcom/threerings/tudey/data/TudeySceneModel$PathEntry;I)V
 		ARG 1 entry
 		ARG 2 idx
@@ -25774,8 +25775,8 @@ CLASS com/threerings/tudey/tools/Placer
 		ARG 1 event
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
-	METHOD anQ placeEntry ()V
+	METHOD ant updateCursor ()V
+	METHOD anN placeEntry ()V
 	METHOD d referenceChanged (Lcom/threerings/config/ConfigReference;)V
 		ARG 1 ref
 	CLASS PlaceableReference
@@ -25805,7 +25806,7 @@ CLASS com/threerings/tudey/tools/TileBrush
 		ARG 1 event
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
+	METHOD ant updateCursor ()V
 	METHOD dx paintTile (Z)V
 		ARG 1 add
 	METHOD d referenceChanged (Lcom/threerings/config/ConfigReference;)V
@@ -25822,7 +25823,7 @@ CLASS com/threerings/tudey/tools/WallBrush
 		ARG 1 event
 	METHOD mouseWheelMoved (Ljava/awt/event/MouseWheelEvent;)V
 		ARG 1 event
-	METHOD anw updateCursor ()V
+	METHOD ant updateCursor ()V
 	METHOD f paintWall (ZZ)V
 		ARG 1 paint
 		ARG 2 revise
@@ -25835,9 +25836,9 @@ CLASS com/threerings/tudey/tools/b com/threerings/tudey/tools/EditorGrid
 	FIELD cmn _target Lcom/threerings/math/c;
 	METHOD hO setElevation (I)V
 		ARG 1 elevation
-	METHOD amM getElevation ()I
+	METHOD amJ getElevation ()I
 	METHOD Ru getZ ()F
-	METHOD anC getPlane ()Lcom/threerings/math/Plane;
+	METHOD anz getPlane ()Lcom/threerings/math/Plane;
 	METHOD tick (F)V
 		ARG 1 elapsed
 CLASS com/threerings/tudey/tools/c
@@ -25913,45 +25914,45 @@ CLASS com/threerings/tudey/tools/h com/threerings/tudey/tools/SceneEditor
 	FIELD cnH LARGE_TOOL_BUTTON_SIZE Ljava/awt/Dimension;
 	METHOD main ([Ljava/lang/String;)V
 		ARG 0 args
-	METHOD anR getView ()Lcom/threerings/tudey/a/i;
-	METHOD anS getGrid ()Lcom/threerings/tudey/tools/b;
+	METHOD anO getView ()Lcom/threerings/tudey/a/i;
+	METHOD anP getGrid ()Lcom/threerings/tudey/tools/b;
 	METHOD c isMainAction (Ljava/awt/event/MouseEvent;)Z
 		ARG 1 event
 	METHOD d isDeleteAction (Ljava/awt/event/MouseEvent;)Z
 		ARG 1 event
-	METHOD anT isMainButtonDown ()Z
-	METHOD anU isDeleteButtonDown ()Z
-	METHOD anV isShiftDown ()Z
-	METHOD anW isOverrideDown ()Z
-	METHOD anX isCameraDown ()Z
-	METHOD anY isGridAdjustDown ()Z
-	METHOD anZ isAdjustingView ()Z
-	METHOD aoa clearSelection ()V
-	METHOD aob getLayerPredicate ()Lcom/google/common/base/u;
-	METHOD aoc getVisiblePredicate ()Lcom/google/common/base/u;
+	METHOD anQ isMainButtonDown ()Z
+	METHOD anR isDeleteButtonDown ()Z
+	METHOD anS isShiftDown ()Z
+	METHOD anT isOverrideDown ()Z
+	METHOD anU isCameraDown ()Z
+	METHOD anV isGridAdjustDown ()Z
+	METHOD anW isAdjustingView ()Z
+	METHOD anX clearSelection ()V
+	METHOD anY getLayerPredicate ()Lcom/google/common/base/u;
+	METHOD anZ getVisiblePredicate ()Lcom/google/common/base/u;
 	METHOD d select ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
 		ARG 1 selection
 	METHOD e setSelection ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
 		ARG 1 selection
-	METHOD aod setSelectionAsRecent ()V
-	METHOD aoe getSelection ()[Lcom/threerings/tudey/data/TudeySceneModel$Entry;
+	METHOD aoa setSelectionAsRecent ()V
+	METHOD aob getSelection ()[Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 	METHOD s isSelected (Lcom/threerings/tudey/data/TudeySceneModel$Entry;)Z
 		ARG 1 entry
-	METHOD aof editMouseEntry ()V
-	METHOD aog deleteMouseEntry ()V
+	METHOD aoc editMouseEntry ()V
+	METHOD aod deleteMouseEntry ()V
 	METHOD e deleteMouseEntry (Lcom/google/common/base/u;)V
 		ARG 1 filter
-	METHOD aoh useMouseEntry ()V
-	METHOD aoi getMouseEntry ()Lcom/threerings/tudey/data/TudeySceneModel$Entry;
+	METHOD aoe useMouseEntry ()V
+	METHOD aof getMouseEntry ()Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 	METHOD f getMouseEntry (Lcom/google/common/base/u;)Lcom/threerings/tudey/data/TudeySceneModel$Entry;
 		ARG 1 filter
-	METHOD aoj moveSelection ()V
+	METHOD aog moveSelection ()V
 	METHOD f removeAndMove ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
 		ARG 1 entries
 	METHOD a move (Z[Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
 		ARG 1 adjustElevation
 		ARG 2 entries
-	METHOD aok incrementEditId ()V
+	METHOD aoh incrementEditId ()V
 	METHOD g overwriteEntries ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
 		ARG 1 entries
 	METHOD i updateEntries ([Lcom/threerings/tudey/data/TudeySceneModel$Entry;)V
@@ -25989,16 +25990,16 @@ CLASS com/threerings/tudey/tools/h com/threerings/tudey/tools/SceneEditor
 		ARG 1 view
 	METHOD actionPerformed (Ljava/awt/event/ActionEvent;)V
 		ARG 1 event
-	METHOD aii createFileMenu ()Ljavax/swing/JMenu;
-	METHOD aol createEditMenu ()Ljavax/swing/JMenu;
-	METHOD aio createViewMenu ()Ljavax/swing/JMenu;
-	METHOD aip createToolMenu ()Ljavax/swing/JMenu;
-	METHOD aic createSceneFileFilter ()Ljavax/swing/filechooser/FileFilter;
-	METHOD aom createExportFileFilter ()Ljavax/swing/filechooser/FileFilter;
-	METHOD aon createSelectionFileFilter ()Ljavax/swing/filechooser/FileFilter;
+	METHOD aif createFileMenu ()Ljavax/swing/JMenu;
+	METHOD aoi createEditMenu ()Ljavax/swing/JMenu;
+	METHOD ail createViewMenu ()Ljavax/swing/JMenu;
+	METHOD aim createToolMenu ()Ljavax/swing/JMenu;
+	METHOD ahZ createSceneFileFilter ()Ljavax/swing/filechooser/FileFilter;
+	METHOD aoj createExportFileFilter ()Ljavax/swing/filechooser/FileFilter;
+	METHOD aok createSelectionFileFilter ()Ljavax/swing/filechooser/FileFilter;
 	METHOD updateView (F)V
 		ARG 1 elapsed
-	METHOD aiq addAdditionalTools ()V
+	METHOD ain addAdditionalTools ()V
 	METHOD a addTool (Ljavax/swing/JComponent;Ljavax/swing/ButtonGroup;Ljava/lang/String;Lcom/threerings/tudey/tools/EditorTool;)V
 		ARG 1 tpanel
 		ARG 2 tgroup
@@ -26020,7 +26021,7 @@ CLASS com/threerings/tudey/tools/h com/threerings/tudey/tools/SceneEditor
 		ARG 2 keyCode
 		ARG 3 modifiers
 		ARG 4 action
-	METHOD alh mouseCameraEnabled ()Z
+	METHOD ale mouseCameraEnabled ()Z
 	METHOD vo newScene ()V
 	METHOD ma open ()V
 	METHOD k open (Ljava/io/File;)V
@@ -26028,29 +26029,29 @@ CLASS com/threerings/tudey/tools/h com/threerings/tudey/tools/SceneEditor
 	METHOD kW save ()V
 	METHOD d save (Ljava/io/File;)V
 		ARG 1 file
-	METHOD aoo importScene ()V
+	METHOD aol importScene ()V
 	METHOD g setScene (Lcom/threerings/tudey/data/TudeySceneModel;)V
 		ARG 1 scene
 	METHOD lO updateUndoActions ()V
-	METHOD aop exportScene ()V
-	METHOD aoq importSelection ()V
-	METHOD aor exportSelection ()V
+	METHOD aom exportScene ()V
+	METHOD aon importSelection ()V
+	METHOD aoo exportSelection ()V
 	METHOD K setFile (Ljava/io/File;)V
 		ARG 1 file
 	METHOD GR updateTitle ()V
-	METHOD aih getEditorTitle ()Ljava/lang/String;
-	METHOD aos testScene ()V
-	METHOD aot createTestScene ()Lcom/threerings/tudey/data/TudeySceneModel;
-	METHOD aou deleteSelection ()V
+	METHOD aie getEditorTitle ()Ljava/lang/String;
+	METHOD aop testScene ()V
+	METHOD aoq createTestScene ()Lcom/threerings/tudey/data/TudeySceneModel;
+	METHOD aor deleteSelection ()V
 	METHOD ir rotateSelection (I)V
 		ARG 1 amount
 	METHOD o transformSelection (Lcom/threerings/math/Transform3D;)V
 		ARG 1 xform
-	METHOD aov copySelection ()V
+	METHOD aos copySelection ()V
 	METHOD lT validateReferences ()V
 	METHOD a createValidator (Ljava/io/PrintStream;)Lcom/threerings/editor/a/d;
 		ARG 1 out
-	METHOD aow deleteErrors ()V
+	METHOD aot deleteErrors ()V
 	METHOD t getSelectionIndex (Lcom/threerings/tudey/data/TudeySceneModel$Entry;)I
 		ARG 1 entry
 	METHOD u getToolForEntry (Lcom/threerings/tudey/data/TudeySceneModel$Entry;)Lcom/threerings/tudey/tools/ConfigTool;
@@ -26065,7 +26066,7 @@ CLASS com/threerings/tudey/tools/h com/threerings/tudey/tools/SceneEditor
 	METHOD dw setSoundEnabled (Z)V
 		ARG 1 enabled
 	METHOD lU restorePrefs ()V
-	METHOD aox configureToolGridLayout ()V
+	METHOD aou configureToolGridLayout ()V
 	CLASS a SceneEditorPrefs
 		METHOD setNewKeyBindings (Z)V
 			ARG 1 newKeys
@@ -26094,30 +26095,30 @@ CLASS com/threerings/tudey/tools/u com/threerings/tudey/tools/ToolSceneView
 CLASS com/threerings/tudey/tools/v com/threerings/tudey/tools/ToolServer
 	FIELD aqc _client Lcom/threerings/presents/client/Client;
 	FIELD cnU _scenerepo Lcom/threerings/tudey/tools/t;
-	METHOD aoy getSceneRepository ()Lcom/threerings/tudey/tools/t;
+	METHOD aov getSceneRepository ()Lcom/threerings/tudey/tools/t;
 	METHOD c init (Lcom/google/inject/i;)V
 		ARG 1 injector
-	METHOD R startStandaloneClient (Lcom/threerings/util/Name;)V
+	METHOD S startStandaloneClient (Lcom/threerings/util/Name;)V
 		ARG 1 username
-	METHOD aoz stopStandaloneClient ()V
+	METHOD aow stopStandaloneClient ()V
 	CLASS a ToolClientResolver
 		METHOD nk createClientObject ()Lcom/threerings/presents/data/ClientObject;
 	CLASS b ToolModule
 		FIELD aqc _client Lcom/threerings/presents/client/Client;
 		METHOD cA configure ()V
-		METHOD anj shouldInitConfigManager ()Z
+		METHOD ang shouldInitConfigManager ()Z
 CLASS com/threerings/tudey/tools/w
 CLASS com/threerings/tudey/tools/x
 CLASS com/threerings/tudey/tools/y
 CLASS com/threerings/tudey/tools/z com/threerings/tudey/tools/TudeyTool
-	FIELD aMb _config Lcom/samskivert/util/p;
+	FIELD aMc _config Lcom/samskivert/util/p;
 	FIELD aqc _client Lcom/threerings/presents/client/Client;
 	FIELD cnW _server Lcom/threerings/tudey/tools/v;
 	FIELD cnX _locdir Lcom/threerings/crowd/client/d;
-	FIELD aMg _occdir Lcom/threerings/crowd/client/o;
+	FIELD aMh _occdir Lcom/threerings/crowd/client/o;
 	FIELD Om _chatdir Lcom/threerings/crowd/chat/client/b;
-	FIELD aMi _scenedir Lcom/threerings/whirled/a/d;
-	FIELD aMy _view Lcom/threerings/opengl/m;
+	FIELD aMj _scenedir Lcom/threerings/whirled/a/d;
+	FIELD aMz _view Lcom/threerings/opengl/m;
 	METHOD zJ getConfig ()Lcom/samskivert/util/p;
 	METHOD zK getClient ()Lcom/threerings/presents/client/Client;
 	METHOD xt getDObjectManager ()Lcom/threerings/presents/dobj/f;
@@ -26133,7 +26134,7 @@ CLASS com/threerings/tudey/tools/z com/threerings/tudey/tools/TudeyTool
 		ARG 1 elapsed
 	METHOD a setView (Lcom/threerings/opengl/m;)V
 		ARG 1 view
-	METHOD aid suppressTool ()Z
+	METHOD aia suppressTool ()Z
 CLASS com/threerings/tudey/util/Coord
 	FIELD cof EMPTY I
 	METHOD bt encode (II)I
@@ -26152,14 +26153,14 @@ CLASS com/threerings/tudey/util/Coord
 	METHOD bu set (II)Lcom/threerings/tudey/util/Coord;
 		ARG 1 x
 		ARG 2 y
-	METHOD aoC encode ()I
+	METHOD aoz encode ()I
 	METHOD decodeFromString (Ljava/lang/String;)V
 		ARG 1 string
 	METHOD encodeToStream (Ljava/io/DataOutputStream;)V
 		ARG 1 out
 	METHOD decodeFromStream (Ljava/io/DataInputStream;)V
 		ARG 1 in
-	METHOD aoD clone ()Lcom/threerings/tudey/util/Coord;
+	METHOD aoA clone ()Lcom/threerings/tudey/util/Coord;
 	METHOD equals (Ljava/lang/Object;)Z
 		ARG 1 other
 CLASS com/threerings/tudey/util/CoordIntMap
@@ -26185,7 +26186,7 @@ CLASS com/threerings/tudey/util/CoordIntMap
 		ARG 1 value
 	METHOD readFields (Lcom/threerings/export/o;)V
 		ARG 1 in
-	METHOD aoE coordIntEntrySet ()Ljava/util/Set;
+	METHOD aoB coordIntEntrySet ()Ljava/util/Set;
 	METHOD containsKey (Ljava/lang/Object;)Z
 		ARG 1 key
 	METHOD containsValue (Ljava/lang/Object;)Z
@@ -26201,7 +26202,7 @@ CLASS com/threerings/tudey/util/CoordIntMap
 		ARG 1 x
 		ARG 2 y
 	CLASS Cell
-		METHOD aoG getValues ()[I
+		METHOD aoD getValues ()[I
 		METHOD iA containsValue (I)Z
 			ARG 1 value
 		METHOD bv get (II)I
@@ -26227,7 +26228,7 @@ CLASS com/threerings/tudey/util/CoordIntMap
 		METHOD ba setIntValue (I)I
 			ARG 1 value
 		METHOD jS getIntValue ()I
-		METHOD aoH getKey ()Lcom/threerings/tudey/util/Coord;
+		METHOD aoE getKey ()Lcom/threerings/tudey/util/Coord;
 		METHOD jT getValue ()Ljava/lang/Integer;
 		METHOD c setValue (Ljava/lang/Integer;)Ljava/lang/Integer;
 			ARG 1 value
@@ -26247,19 +26248,19 @@ CLASS com/threerings/tudey/util/a com/threerings/tudey/util/ActiveAdvancer
 	METHOD f mobileStep (FI)V
 		ARG 1 elapsed
 		ARG 2 timestamp
-	METHOD aoA getActivity ()Lcom/threerings/tudey/util/a$a;
+	METHOD aox getActivity ()Lcom/threerings/tudey/util/a$a;
 	CLASS a Activity
 		FIELD cnZ _movement Z
 		FIELD coa _rotation Z
 		FIELD cob _clear I
-		METHOD aoB allowsMovement ()Z
+		METHOD aoy allowsMovement ()Z
 		METHOD YS allowsRotation ()Z
 		METHOD aT step (F)V
 			ARG 1 elapsed
 		METHOD RP updateInput ()V
 CLASS com/threerings/tudey/util/b com/threerings/tudey/util/ActorAdvancer
 	FIELD cod _environment Lcom/threerings/tudey/util/b$a;
-	METHOD alS getActor ()Lcom/threerings/tudey/data/actor/Actor;
+	METHOD alP getActor ()Lcom/threerings/tudey/data/actor/Actor;
 	METHOD a init (Lcom/threerings/tudey/data/actor/Actor;I)V
 		ARG 1 actor
 		ARG 2 timestamp
@@ -26267,7 +26268,7 @@ CLASS com/threerings/tudey/util/b com/threerings/tudey/util/ActorAdvancer
 		ARG 1 timestamp
 	METHOD aT step (F)V
 		ARG 1 elapsed
-	METHOD akr updateShape ()V
+	METHOD ako updateShape ()V
 	CLASS a Environment
 		METHOD YT getSceneModel ()Lcom/threerings/tudey/data/TudeySceneModel;
 		METHOD a getPenetration (Lcom/threerings/tudey/data/actor/Actor;Lcom/threerings/tudey/shape/Shape;Lcom/threerings/math/Vector2f;)Z
@@ -26285,7 +26286,7 @@ CLASS com/threerings/tudey/util/b com/threerings/tudey/util/ActorAdvancer
 			ARG 2 shape
 CLASS com/threerings/tudey/util/c com/threerings/tudey/util/ActorHistory
 	FIELD coe _seenLast Z
-	FIELD btS _lastUpdate I
+	FIELD btT _lastUpdate I
 	METHOD f init (ILcom/threerings/tudey/data/actor/Actor;)V
 		ARG 1 timestamp
 		ARG 2 actor
@@ -26297,14 +26298,14 @@ CLASS com/threerings/tudey/util/c com/threerings/tudey/util/ActorHistory
 		ARG 1 timestamp
 	METHOD iw isDestroyed (I)Z
 		ARG 1 timestamp
-	METHOD alT getLastKnownActor ()Lcom/threerings/tudey/data/actor/Actor;
+	METHOD alQ getLastKnownActor ()Lcom/threerings/tudey/data/actor/Actor;
 	METHOD c get (ILcom/threerings/tudey/data/actor/Actor;Z)Z
 		ARG 1 timestamp
 		ARG 2 result
 		ARG 3 isStatic
 	CLASS a Entry
-		METHOD alJ getTimestamp ()I
-		METHOD alS getActor ()Lcom/threerings/tudey/data/actor/Actor;
+		METHOD alG getTimestamp ()I
+		METHOD alP getActor ()Lcom/threerings/tudey/data/actor/Actor;
 		METHOD g extrapolate (ILcom/threerings/tudey/data/actor/Actor;)Lcom/threerings/tudey/data/actor/Actor;
 			ARG 1 timestamp
 			ARG 2 result
@@ -26350,10 +26351,10 @@ CLASS com/threerings/tudey/util/f com/threerings/tudey/util/CoordSet
 		ARG 3 result
 	METHOD d getLargestRegion (Lcom/threerings/opengl/gui/e/f;)Lcom/threerings/opengl/gui/e/f;
 		ARG 1 result
-	METHOD aoI getBorder ()Lcom/threerings/tudey/util/f;
+	METHOD aoF getBorder ()Lcom/threerings/tudey/util/f;
 	METHOD a getBorder (Lcom/threerings/tudey/util/f;)Lcom/threerings/tudey/util/f;
 		ARG 1 result
-	METHOD aoJ getCardinalBorder ()Lcom/threerings/tudey/util/f;
+	METHOD aoG getCardinalBorder ()Lcom/threerings/tudey/util/f;
 	METHOD b getCardinalBorder (Lcom/threerings/tudey/util/f;)Lcom/threerings/tudey/util/f;
 		ARG 1 result
 	METHOD l add (Lcom/threerings/tudey/util/Coord;)Z
@@ -26367,8 +26368,8 @@ CLASS com/threerings/tudey/util/h
 CLASS com/threerings/tudey/util/i
 CLASS com/threerings/tudey/util/j com/threerings/tudey/util/MobileAdvancer
 	FIELD cor _mobile Lcom/threerings/tudey/data/actor/Mobile;
-	FIELD bAs _penetration Lcom/threerings/math/Vector2f;
-	FIELD bAr _otrans Lcom/threerings/math/Vector2f;
+	FIELD bAt _penetration Lcom/threerings/math/Vector2f;
+	FIELD bAs _otrans Lcom/threerings/math/Vector2f;
 	METHOD a init (Lcom/threerings/tudey/data/actor/Actor;I)V
 		ARG 1 actor
 		ARG 2 timestamp
@@ -26467,7 +26468,7 @@ CLASS com/threerings/tudey/util/p com/threerings/tudey/util/TudeySceneMetrics
 		ARG 0 elevation
 	METHOD bw getTileElevation (F)I
 		ARG 0 z
-	METHOD aoL getDefaultCameraConfig ()Lcom/threerings/tudey/config/CameraConfig;
+	METHOD aoI getDefaultCameraConfig ()Lcom/threerings/tudey/config/CameraConfig;
 	METHOD a getLocalInterest (Lcom/threerings/tudey/config/CameraConfig;F)Lcom/threerings/math/Rect;
 		ARG 0 config
 		ARG 1 aspect
@@ -26485,11 +26486,11 @@ CLASS com/threerings/util/DateRange
 		ARG 1 time
 	METHOD setStopTime (Ljava/lang/Long;)V
 		ARG 1 time
-	METHOD aoP clone ()Lcom/threerings/util/DateRange;
+	METHOD aoM clone ()Lcom/threerings/util/DateRange;
 CLASS com/threerings/util/E
 CLASS com/threerings/util/F
 CLASS com/threerings/util/FunctionUtil
-	METHOD aoQ getNoopConsumer ()Ljava/util/function/Consumer;
+	METHOD aoN getNoopConsumer ()Ljava/util/function/Consumer;
 	CLASS NoopConsumer
 		FIELD coV INSTANCE Lcom/threerings/util/FunctionUtil$NoopConsumer;
 		METHOD accept (Ljava/lang/Object;)V
@@ -26533,19 +26534,19 @@ CLASS com/threerings/util/N
 CLASS com/threerings/util/Name
 	FIELD cpI BLANK Lcom/threerings/util/Name;
 	FIELD cpJ _normal Ljava/lang/String;
-	METHOD S isBlank (Lcom/threerings/util/Name;)Z
+	METHOD T isBlank (Lcom/threerings/util/Name;)Z
 		ARG 0 name
-	METHOD aoY getNormal ()Ljava/lang/String;
-	METHOD aoZ isValid ()Z
+	METHOD aoV getNormal ()Ljava/lang/String;
+	METHOD aoW isValid ()Z
 	METHOD equals (Ljava/lang/Object;)Z
 		ARG 1 other
-	METHOD T compareTo (Lcom/threerings/util/Name;)I
+	METHOD U compareTo (Lcom/threerings/util/Name;)I
 		ARG 1 other
 	METHOD hs normalize (Ljava/lang/String;)Ljava/lang/String;
 		ARG 1 name
-	METHOD N overrideEquals (Lcom/threerings/util/Name;)Ljava/lang/Boolean;
+	METHOD O overrideEquals (Lcom/threerings/util/Name;)Ljava/lang/Boolean;
 		ARG 1 other
-	METHOD O overrideCompareTo (Lcom/threerings/util/Name;)Ljava/lang/Integer;
+	METHOD P overrideCompareTo (Lcom/threerings/util/Name;)Ljava/lang/Integer;
 		ARG 1 other
 CLASS com/threerings/util/O com/threerings/util/KeyboardManager
 	FIELD cpk _repeatDelay J
@@ -26564,7 +26565,7 @@ CLASS com/threerings/util/O com/threerings/util/KeyboardManager
 		ARG 2 xlate
 	METHOD setEnabled (Z)V
 		ARG 1 enabled
-	METHOD aoV releaseAllKeys ()V
+	METHOD aoS releaseAllKeys ()V
 	METHOD dispatchKeyEvent (Ljava/awt/event/KeyEvent;)Z
 		ARG 1 e
 	METHOD a keyPressed (Ljava/awt/event/KeyEvent;)Z
@@ -26599,7 +26600,7 @@ CLASS com/threerings/util/O com/threerings/util/KeyboardManager
 		FIELD cpz _keyText Ljava/lang/String;
 		FIELD cpA _pressDelay J
 		FIELD cpk _repeatDelay J
-		METHOD aoW isCharacterBased ()Z
+		METHOD aoT isCharacterBased ()Z
 		METHOD aF setPressTime (J)V
 			ARG 1 time
 		METHOD aG setReleaseTime (J)V
@@ -26616,7 +26617,7 @@ CLASS com/threerings/util/O com/threerings/util/KeyboardManager
 			ARG 2 keyCode
 			ARG 3 timestamp
 	CLASS c KeyObserverOp
-		FIELD beX _timestamp J
+		FIELD beY _timestamp J
 		METHOD d init (IIJ)V
 			ARG 1 id
 			ARG 2 keyCode
@@ -26633,7 +26634,7 @@ CLASS com/threerings/util/StreamableArrayIntSet
 	METHOD readObject (Lcom/threerings/io/v;)V
 		ARG 1 in
 CLASS com/threerings/util/StreamableArrayList
-	METHOD apc newList ()Lcom/threerings/util/StreamableArrayList;
+	METHOD aoZ newList ()Lcom/threerings/util/StreamableArrayList;
 	METHOD writeObject (Lcom/threerings/io/w;)V
 		ARG 1 out
 	METHOD readObject (Lcom/threerings/io/v;)V
@@ -26645,20 +26646,20 @@ CLASS com/threerings/util/StreamableEnumSet
 		ARG 1 o
 	METHOD remove (Ljava/lang/Object;)Z
 		ARG 1 o
-	METHOD apd clone ()Lcom/threerings/util/StreamableEnumSet;
+	METHOD apa clone ()Lcom/threerings/util/StreamableEnumSet;
 	METHOD writeObject (Lcom/threerings/io/w;)V
 		ARG 1 out
 	METHOD readObject (Lcom/threerings/io/v;)V
 		ARG 1 in
-	METHOD ape classDefinesElementType ()Z
-	METHOD apf initContents ()V
+	METHOD apb classDefinesElementType ()Z
+	METHOD apc initContents ()V
 CLASS com/threerings/util/StreamableHashIntMap
 	METHOD writeObject (Lcom/threerings/io/w;)V
 		ARG 1 out
 	METHOD readObject (Lcom/threerings/io/v;)V
 		ARG 1 in
 CLASS com/threerings/util/StreamableHashMap
-	METHOD aph newMap ()Lcom/threerings/util/StreamableHashMap;
+	METHOD ape newMap ()Lcom/threerings/util/StreamableHashMap;
 	METHOD writeObject (Lcom/threerings/io/w;)V
 		ARG 1 out
 	METHOD readObject (Lcom/threerings/io/v;)V
@@ -26761,7 +26762,7 @@ CLASS com/threerings/util/af com/threerings/util/ToolUtil
 		ARG 0 t
 	METHOD hv configureLog (Ljava/lang/String;)V
 		ARG 0 logfile
-	METHOD api isReadOnly ()Z
+	METHOD apf isReadOnly ()Z
 	METHOD b createMenu (Lcom/threerings/util/Q;Ljava/lang/String;I)Ljavax/swing/JMenu;
 		ARG 0 msgs
 		ARG 1 name
@@ -26814,8 +26815,8 @@ CLASS com/threerings/util/af com/threerings/util/ToolUtil
 		ARG 1 msgs
 		ARG 2 action
 		ARG 3 key
-	METHOD apj windowAdded ()V
-	METHOD apk windowRemoved ()V
+	METHOD apg windowAdded ()V
+	METHOD aph windowRemoved ()V
 	METHOD hw getLogPath (Ljava/lang/String;)Ljava/lang/String;
 		ARG 0 logfile
 	CLASS a EditablePrefs
@@ -26853,13 +26854,13 @@ CLASS com/threerings/util/b com/threerings/util/ArrayKey
 CLASS com/threerings/util/c
 	CLASS a
 CLASS com/threerings/util/d com/threerings/util/CacheUtil
-	METHOD aoM softValues ()Ljava/util/Map;
+	METHOD aoJ softValues ()Ljava/util/Map;
 	METHOD iD softValues (I)Ljava/util/Map;
 		ARG 0 initialCapacity
 CLASS com/threerings/util/e com/threerings/util/ChangeBlock
 	FIELD coE _changing Z
-	METHOD aoN enter ()Z
-	METHOD aoO leave ()V
+	METHOD aoK enter ()Z
+	METHOD aoL leave ()V
 CLASS com/threerings/util/f
 CLASS com/threerings/util/g
 CLASS com/threerings/util/h

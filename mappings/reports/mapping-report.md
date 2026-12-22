@@ -4,7 +4,7 @@ Classes named: 4730
 
 Fields named: 10735
 
-Methods named: 21271
+Methods named: 21274
 
 From the open-source libraries (samskivert, Clyde, Narya, Nenya; they win over personal names): 742 classes, 1262 fields, 6380 methods.
 
@@ -22,8 +22,8 @@ Not found in the jar (the game changed, or it is another jar): 0 fields, 0 metho
 ### Classes
 | evidence | count |
 |---|---|
-| carried | 3241 |
-| extends | 405 |
+| carried | 3242 |
+| extends | 404 |
 | field | 13 |
 | implements | 150 |
 | method | 1 |
@@ -34,20 +34,20 @@ Not found in the jar (the game changed, or it is another jar): 0 fields, 0 metho
 | evidence | count |
 |---|---|
 | assigned from | 1 |
-| carried | 7215 |
+| carried | 7214 |
 | returned by | 24 |
 | source | 1262 |
-| type | 2233 |
+| type | 2234 |
 
 ### Methods
 | evidence | count |
 |---|---|
 | bridge | 875 |
-| carried | 12797 |
+| carried | 12796 |
 | creates | 27 |
-| returns field | 8 |
+| returns field | 7 |
 | sets field | 7 |
-| signature | 1033 |
+| signature | 1040 |
 | source | 6380 |
-| uses the text | 75 |
+| uses the text | 73 |
 | wraps | 69 |

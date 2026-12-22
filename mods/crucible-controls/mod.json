@@ -3,8 +3,8 @@
     "name": "Better Crucible",
     "description": "The Crucible editor with reassignable controls, scenes in tabs, and extra tools for building scenes: Wire, Errors, Find, Tags, Lint, Stats, Marks, Measure and Replace.",
     "author": "The Pandemonium",
-    "version": "1.30.0",
+    "version": "1.31.0",
     "type": "class",
-    "pxVersion": "20261218170451"
+    "pxVersion": "20261222191138"
   }
 }
