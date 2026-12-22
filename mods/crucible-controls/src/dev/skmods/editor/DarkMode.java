@@ -100,9 +100,11 @@ public final class DarkMode {
             return false;
         }
         on = dark;
-        if (dark) watch();
+        generation++;
+        watch();
         for (Window w : Window.getWindows()) {
             SwingUtilities.updateComponentTreeUI(w);
+            mark(w);
             recolor(w, dark);
             w.repaint();
         }
@@ -124,15 +126,37 @@ public final class DarkMode {
     private static boolean watching;
 
     /** Components added to a window while dark mode is on get the dark colours too (once). */
+    /**
+     * How many times the look was changed. Switching it changes the windows' components, but a tool's panel is in the window only while its tool
+     * is chosen (and other panels come and go too): one that comes back after a switch still had the other look (white lists and trees in the dark),
+     * so a component put in a window gets the look in use when it has not had it yet.
+     */
+    private static int generation;
+    private static final String LOOK = "skmods.dark.look";
+
+    private static void fresh(java.awt.Component c) {
+        if (c instanceof javax.swing.JComponent && !Integer.valueOf(generation).equals(((javax.swing.JComponent) c).getClientProperty(LOOK))) {
+            SwingUtilities.updateComponentTreeUI(c);
+            mark(c);
+        }
+    }
+
+    private static void mark(java.awt.Component c) {
+        if (c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).putClientProperty(LOOK, generation);
+        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) mark(k);
+    }
+
+    /** Components put in a window get the look in use (when they have not had it yet) and, in dark mode, the dark colours. */
     private static void watch() {
         if (watching) return;
         watching = true;
         java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
-            if (!on || !(e instanceof java.awt.event.HierarchyEvent)) return;
+            if (generation == 0 || !(e instanceof java.awt.event.HierarchyEvent)) return;
             java.awt.event.HierarchyEvent h = (java.awt.event.HierarchyEvent) e;
             if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent().getParent() != null) {
                 java.awt.Component c = h.getComponent();
                 SwingUtilities.invokeLater(() -> {
+                    fresh(c);
                     if (on) recolor(c, true);
                 });
             }
