@@ -158,9 +158,146 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     protected void didInit() {
         super.didInit();
         _newKeys = Controls.isModern();
+        com.threerings.util.EditorMessages.install(_msgmgr); // the names of the mod's preferences (Dark Mode)
         PathCopier.install(); // the "Path" buttons of the config editors
         syncCamera();
         SwingUtilities.invokeLater(this::syncMenus);
+        SwingUtilities.invokeLater(this::addLayerControls);
+        if (DarkMode.wanted()) SwingUtilities.invokeLater(() -> DarkMode.apply(this, true));
+    }
+
+    // ---- layers: Ignore layers, the layer the brushes leave alone, the layer shown above the view ----
+
+    private javax.swing.JCheckBox ignoreBox;
+    private javax.swing.JLabel layerLabel;
+    private static Boolean ignoreLayers;
+
+    /** Ignore layers (in the Layers section): clicks and region selections take things in any visible layer, not only the selected one; remembered. */
+    static boolean ignoreLayers() {
+        if (ignoreLayers == null) {
+            try {
+                ignoreLayers = ModConfig.settings().getBoolean("ignoreLayers", false);
+            } catch (RuntimeException e) {
+                ignoreLayers = false;
+            }
+        }
+        return ignoreLayers;
+    }
+
+    void setIgnoreLayers(boolean on) { // package-private for the checks
+        ignoreLayers = on;
+        if (ignoreBox != null && ignoreBox.isSelected() != on) ignoreBox.setSelected(on);
+        try {
+            ModConfig.settings().putBoolean("ignoreLayers", on);
+        } catch (RuntimeException e) {
+            System.err.println("[editor] could not save the Ignore layers setting: " + e);
+        }
+    }
+
+    @Override
+    public com.google.common.base.Predicate<com.threerings.tudey.data.TudeySceneModel.Entry> getLayerPredicate() {
+        // what a click, a region, the Eraser and the definers may take: the selected layer, or with Ignore layers any layer that is shown
+        return ignoreLayers() ? getVisiblePredicate() : super.getLayerPredicate();
+    }
+
+    /** The Ignore layers box under the Layers title, and the selected layer beside the mouse position above the view. */
+    private void addLayerControls() {
+        if (_layers != null && ignoreBox == null) {
+            ignoreBox = new javax.swing.JCheckBox("Ignore layers", ignoreLayers());
+            ignoreBox.setToolTipText("Click and select things in any layer that is shown, not only the selected one (what is placed still goes into the selected layer)");
+            ignoreBox.addActionListener(ev -> setIgnoreLayers(ignoreBox.isSelected()));
+            _layers.add(ignoreBox, com.samskivert.swing.GroupLayout.FIXED, 1);
+            _layers.revalidate();
+        }
+        if (_mouseLoc != null && layerLabel == null && _mouseLoc.getParent() != null) {
+            layerLabel = new javax.swing.JLabel();
+            layerLabel.setToolTipText("The layer that is selected: what is placed goes into it (tiles, ground and walls are always on the base layer)");
+            java.awt.Container bar = _mouseLoc.getParent();
+            int at = 0;
+            for (int i = 0; i < bar.getComponentCount(); i++) if (bar.getComponent(i) == _mouseLoc) at = i;
+            bar.add(layerLabel, com.samskivert.swing.GroupLayout.FIXED, at);
+            bar.revalidate();
+        }
+        updateLayerLabel();
+        showLayers(_activeTool); // with room: a place of the divider remembered from a hidden section would leave it with no height
+    }
+
+    /** The name of the selected layer, as the Layers list shows it. */
+    String selectedLayerName() {
+        if (_layers == null) return null;
+        int row = _layers.getSelectedLayer();
+        javax.swing.JTable table = null;
+        java.util.ArrayDeque<Component> q = new java.util.ArrayDeque<>(List.of(_layers.getComponents()));
+        while (!q.isEmpty() && table == null) {
+            Component c = q.poll();
+            if (c instanceof javax.swing.JTable) table = (javax.swing.JTable) c;
+            else if (c instanceof java.awt.Container) q.addAll(List.of(((java.awt.Container) c).getComponents()));
+        }
+        if (table == null || row < 0 || row >= table.getRowCount()) return null;
+        for (int col = 0; col < table.getColumnCount(); col++) {
+            Object v = table.getValueAt(row, col);
+            if (v instanceof String) return (String) v;
+        }
+        return row == 0 ? "Base" : "Layer " + row;
+    }
+
+    private void updateLayerLabel() {
+        if (layerLabel == null) return;
+        String name = selectedLayerName();
+        String text = name == null ? "" : "Layer: " + name + (ignoreLayers() ? " (ignoring layers)" : "") + "   ";
+        if (!text.equals(layerLabel.getText())) layerLabel.setText(text);
+    }
+
+    /** The editor puts the selected layer back to the base layer for a brush and for every tile edit (tiles can only be on it): the choice is kept. */
+    private int keepLayer() {
+        return _layers == null ? -1 : _layers.getSelectedLayer();
+    }
+
+    private void restoreLayer(int was) {
+        if (was >= 0 && _layers != null && _layers.getSelectedLayer() != was && was < _scene.getLayers().size() + 1) _layers.setSelectedLayer(was);
+    }
+
+    @Override
+    public void handleEntrys(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
+        int was = keepLayer();
+        super.handleEntrys(entries);
+        restoreLayer(was);
+    }
+
+    @Override
+    public void updateEntries(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
+        int was = keepLayer();
+        super.updateEntries(entries);
+        restoreLayer(was);
+    }
+
+    @Override
+    public void removeEntries(Object... keys) {
+        int was = keepLayer();
+        super.removeEntries(keys);
+        restoreLayer(was);
+    }
+
+    /** Dark mode's colours of the view (the grid and the background), as Knight Launcher's editors have them; null: the editor's own. */
+    private float[] lightGrid, lightBack;
+
+    void darkView(boolean on) {
+        try {
+            com.threerings.opengl.renderer.Color4f grid = _grid.getColor(), back = _compositor.getDefaultBackgroundColor();
+            if (on) {
+                if (lightGrid == null) {
+                    lightGrid = new float[] {grid.r, grid.g, grid.b, grid.floatValue};
+                    lightBack = new float[] {back.r, back.g, back.b, back.floatValue};
+                }
+                grid.set(0.21f, 0.21f, 0.21f, 0f);
+                back.set(0.41f, 0.41f, 0.41f, 0f);
+            } else if (lightGrid != null) {
+                grid.set(lightGrid[0], lightGrid[1], lightGrid[2], lightGrid[3]);
+                back.set(lightBack[0], lightBack[1], lightBack[2], lightBack[3]);
+            }
+        } catch (RuntimeException e) {
+            System.err.println("[editor] could not change the view's colours: " + e);
+        }
     }
 
     private int frames;
@@ -171,6 +308,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         _newKeys = Controls.isModern();
         syncCamera();
         if (++frames % 60 == 0) SwingUtilities.invokeLater(this::syncMenus);
+        if (frames % 10 == 0) SwingUtilities.invokeLater(this::updateLayerLabel);
         if (on() && !down.isEmpty() && !typing() && cam.ok()) {
             boolean fast = down.containsValue(Controls.Act.MOVE_FAST);
             float speed = Math.max(3f, cam.distance() * 0.9f) * (fast ? 3f : 1f) * dt;
@@ -224,7 +362,9 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     @Override
     protected void setActiveTool(EditorTool tool) {
+        int was = keepLayer(); // a brush would put the selected layer back to the base layer
         super.setActiveTool(tool);
+        restoreLayer(was);
         showLayers(tool);
     }
 
@@ -237,15 +377,29 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             if (en.getValue() == tool) name = String.valueOf(en.getKey());
         }
         boolean show = alwaysLayers() || name == null || !NO_LAYERS.contains(name);
-        if (show == _layers.isVisible()) return;
-        if (show) {
-            _layers.setVisible(true);
-            if (_layerDividerPos != 0) _layerSplit.setDividerLocation(_layerDividerPos);
-        } else {
-            _layerDividerPos = _layerSplit.getDividerLocation();
-            _layers.setVisible(false);
+        if (show != _layers.isVisible()) {
+            if (show) {
+                _layers.setVisible(true);
+            } else {
+                int at = _layerSplit.getDividerLocation();
+                if (at >= MIN_LAYERS) _layerDividerPos = at;
+                _layers.setVisible(false);
+            }
         }
+        if (show) roomForLayers();
         _layerSplit.revalidate();
+    }
+
+    /** The least height the Layers section is given when it is shown (its title, the Ignore layers box and a few layers). */
+    private static final int MIN_LAYERS = 80;
+
+    /**
+     * The Layers section shown with room: while it is hidden the divider above the tool's panel goes to the top, and the editor remembers that place
+     * (Edit > Preferences keeps it), so the section came back with no height, at once or at the next start.
+     */
+    private void roomForLayers() {
+        if (_layers == null || _layerSplit == null || !_layers.isVisible() || _layerSplit.getDividerLocation() >= MIN_LAYERS) return;
+        _layerSplit.setDividerLocation(_layerDividerPos >= MIN_LAYERS ? _layerDividerPos : 160);
     }
 
     private float count(Controls.Act a) {

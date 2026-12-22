@@ -119,7 +119,7 @@ final class ReplaceTool extends PanelTool {
 
         JPanel body = new JPanel();
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.add(step("1  Replace this", fromFilter, fromList, 110, pickFrom, button("Use the selection", this::useSelection, "Replace what the selected thing uses")));
+        body.add(step("1  Replace this", fromFilter, fromList, 110, pickFrom, button("Use the selection", this::useSelection, "Replace what the selected thing uses: every thing in the scene that uses it, unless step 3 says only in the selection")));
         body.add(toStep());
         JPanel where = new JPanel();
         where.setLayout(new BoxLayout(where, BoxLayout.Y_AXIS));
@@ -328,7 +328,7 @@ final class ReplaceTool extends PanelTool {
             for (TudeySceneModel.Entry e : sel) {
                 if (WireModel.hasConfig(e)) {
                     selectFrom(SceneTools.kindOf(e), SceneTools.configName(e));
-                    inSelection.setSelected(true);
+                    // only what to replace: where stays as chosen (Everywhere by default), so every thing that uses it is replaced, not only the one selected
                     refreshPreview();
                     return;
                 }
