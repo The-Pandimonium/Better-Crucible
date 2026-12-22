@@ -341,6 +341,360 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         super.addTool(toolbar, group, name, tool);
     }
 
+    /** Where the camera is (see {@code Cam.state}); null when it cannot be told. */
+    protected float[] cameraState() {
+        return cam.state();
+    }
+
+    /** Puts the camera where {@link #cameraState} said. */
+    protected void setCameraState(float[] state) {
+        cam.restore(state);
+    }
+
+    // ---- scene tabs ----
+
+    /**
+     * One open scene. The tab shown lives in the editor's own state ({@code _scene}, {@code _file}, {@code _undomgr}, the camera, the scene type and what a subclass
+     * keeps: {@link #tabState}); the others keep theirs here until they are shown again. A scene's changed flag is the scene model's own.
+     */
+    private static final class Tab {
+        com.threerings.tudey.data.TudeySceneModel scene;
+        java.io.File file;
+        javax.swing.undo.UndoManager undo;
+        float[] camera;
+        com.threerings.projectx.love.data.LoveType type;
+        Object extra;
+        final javax.swing.JLabel label = new javax.swing.JLabel();
+        javax.swing.JComponent component;
+        String shown;
+    }
+
+    private final List<Tab> tabs = new ArrayList<>();
+    private Tab active;
+    private javax.swing.JTabbedPane strip;
+    /** Set while the strip is changed here, so its own selection events do nothing. */
+    private boolean switching;
+    /** Set while a tab is put back: the scene type is set to the tab's, and the Crucible editor's "a new type, so a new scene" does not happen. */
+    private boolean restoringTab;
+    /** File, Revert: the scene shown is read again (any other open of a file already in a tab shows that tab). */
+    private boolean reverting;
+    /** The tab names again now and then: a scene marks itself changed without telling the editor. */
+    private javax.swing.Timer labelTimer;
+
+    /** What a subclass keeps for the tab shown besides the scene (the full editor: its Prefab panel); given back to {@link #restoreTabState} when the tab is shown again. */
+    protected Object tabState() {
+        return null;
+    }
+
+    /** Puts back what {@link #tabState} kept. */
+    protected void restoreTabState(Object state) {
+    }
+
+    /** A scene was read (or made new: null) into the tab shown. */
+    protected void tabOpened(java.io.File file) {
+    }
+
+    /** Each edit (and undo, redo): the tab names at once, with the star of a changed scene. */
+    @Override
+    protected void updateUndoActions() {
+        super.updateUndoActions();
+        if (tabs != null) updateLabels();
+    }
+
+    /** The tab strip goes between the editor's view tool bar and the scene view (the canvas itself is not moved: it holds the GL context). */
+    @Override
+    protected javax.swing.JComponent createCanvasContainer() {
+        javax.swing.JComponent pane = super.createCanvasContainer();
+        java.awt.Container left = _toolbar.getParent();
+        if (left != null && left.getLayout() instanceof java.awt.BorderLayout) {
+            strip = new javax.swing.JTabbedPane(javax.swing.JTabbedPane.TOP, javax.swing.JTabbedPane.SCROLL_TAB_LAYOUT);
+            strip.setFocusable(false);
+            strip.addChangeListener(e -> {
+                if (switching) return;
+                int i = strip.getSelectedIndex();
+                if (i >= 0 && i < tabs.size()) showTab(tabs.get(i));
+            });
+            left.remove(_toolbar);
+            javax.swing.JPanel north = new javax.swing.JPanel(new java.awt.BorderLayout());
+            north.add(_toolbar, java.awt.BorderLayout.NORTH);
+            north.add(strip, java.awt.BorderLayout.SOUTH);
+            left.add(north, java.awt.BorderLayout.NORTH);
+        }
+        return pane;
+    }
+
+    /** New and Open make a new tab, so they no longer ask to discard the changes of the scene shown; Revert reads the tab's own file again. */
+    @Override
+    public void actionPerformed(java.awt.event.ActionEvent e) {
+        String c = e.getActionCommand();
+        if ("open".equals(c)) {
+            open();
+        } else if ("new".equals(c)) {
+            newScene();
+        } else if ("revert".equals(c)) {
+            reverting = true;
+            try {
+                super.actionPerformed(e);
+            } finally {
+                reverting = false;
+            }
+        } else {
+            super.actionPerformed(e);
+        }
+    }
+
+    @Override
+    protected void open(java.io.File f) {
+        Tab there = tabOf(f);
+        if (there != null && !(reverting && there == active)) {
+            showTab(there);
+            return;
+        }
+        Tab before = active;
+        boolean fresh = there == null && !reusable();
+        com.threerings.tudey.data.TudeySceneModel was = _scene;
+        if (fresh) beginTab();
+        super.open(f);
+        if (_scene == was) { // not read (the editor logged why): back to the tab shown before
+            if (fresh) dropNew(before);
+            return;
+        }
+        tabOpened(f);
+        endTab();
+    }
+
+    @Override
+    protected void newScene() {
+        if (restoringTab) return; // (the Crucible editor makes a new scene when the type is changed on an untouched one: not when a tab's type is put back)
+        Tab before = active;
+        boolean fresh = !reusable();
+        com.threerings.tudey.data.TudeySceneModel was = _scene;
+        if (fresh) beginTab();
+        super.newScene();
+        if (_scene == was) {
+            if (fresh) dropNew(before);
+            return;
+        }
+        tabOpened(null);
+        endTab();
+    }
+
+    /** The tab of a file, if it is open. */
+    private Tab tabOf(java.io.File f) {
+        if (f == null) return null;
+        for (Tab t : tabs) {
+            java.io.File tf = t == active ? _file : t.file;
+            if (tf != null && same(tf, f)) return t;
+        }
+        return null;
+    }
+
+    private static boolean same(java.io.File a, java.io.File b) {
+        try {
+            return a.getCanonicalFile().equals(b.getCanonicalFile());
+        } catch (java.io.IOException e) {
+            return a.getAbsoluteFile().equals(b.getAbsoluteFile());
+        }
+    }
+
+    /** The tab shown is a new scene nothing was done to: what is opened goes into it rather than beside it. */
+    private boolean reusable() {
+        return active == null || (_file == null && (_scene == null || !_scene.isDirty()) && !_undomgr.canUndo() && !_undomgr.canRedo());
+    }
+
+    /** Before a scene is read into a new tab: the tab shown is put away and the new one gets an undo history of its own. */
+    private void beginTab() {
+        if (active != null) stash(active);
+        Tab t = new Tab();
+        t.undo = newUndo();
+        useUndo(t.undo);
+        tabs.add(t);
+        active = t;
+    }
+
+    /** The scene is in the tab shown: the strip shows it. */
+    private void endTab() {
+        if (active == null) { // the editor's first scene
+            Tab t = new Tab();
+            t.undo = _undomgr;
+            tabs.add(t);
+            active = t;
+        }
+        if (labelTimer == null) {
+            labelTimer = new javax.swing.Timer(400, e -> updateLabels());
+            labelTimer.start();
+        }
+        syncStrip();
+    }
+
+    /** A new tab whose scene could not be read: away again, and the tab before it shown. */
+    private void dropNew(Tab before) {
+        tabs.remove(active);
+        active = null;
+        if (before != null) restore(before);
+        syncStrip();
+    }
+
+    private static javax.swing.undo.UndoManager newUndo() {
+        javax.swing.undo.UndoManager m = new javax.swing.undo.UndoManager();
+        m.setLimit(10000); // as the editor's own
+        return m;
+    }
+
+    /** The editor's edits go to this undo history from now on (in the place of the one before, so the Undo menu still hears of an edit after it does). */
+    private void useUndo(javax.swing.undo.UndoManager m) {
+        if (m == _undomgr) return;
+        javax.swing.event.UndoableEditListener[] ls = _undoSupport.getUndoableEditListeners();
+        for (javax.swing.event.UndoableEditListener l : ls) _undoSupport.removeUndoableEditListener(l);
+        for (javax.swing.event.UndoableEditListener l : ls) _undoSupport.addUndoableEditListener(l == _undomgr ? m : l);
+        _undomgr = m;
+        updateUndoActions();
+    }
+
+    /** What the tab shown has in the editor, kept in the tab. */
+    private void stash(Tab t) {
+        t.scene = _scene;
+        t.file = _file;
+        t.undo = _undomgr;
+        t.camera = cameraState();
+        t.type = loveType;
+        t.extra = tabState();
+    }
+
+    /** Shows another tab. */
+    private void showTab(Tab t) {
+        if (t != active && tabs.contains(t)) {
+            if (active != null) stash(active);
+            restore(t);
+        }
+        syncStrip();
+    }
+
+    /** Puts a tab's scene type, scene, file, undo history, camera and the subclass's state back in the editor. */
+    private void restore(Tab t) {
+        active = t;
+        javax.swing.undo.UndoManager keep = _undomgr;
+        _undomgr = newUndo(); // showing a scene clears the undo history: a throwaway one, not the tab's
+        restoringTab = true;
+        try {
+            if (t.type != loveType && arrayList != null && arrayList.contains(t.type)) handleLoveType2(t.type); // the type first: the Crucible editor fits the scene to it
+            setScene(t.scene);
+        } finally {
+            restoringTab = false;
+            _undomgr = keep;
+        }
+        useUndo(t.undo);
+        setFile(t.file);
+        if (t.camera != null) setCameraState(t.camera);
+        if (t.extra != null) restoreTabState(t.extra);
+        t.extra = null;
+    }
+
+    /** Closes a tab, asking first when its scene has changes. Closing the last tab leaves a new scene. */
+    private void closeTab(Tab t) {
+        if (!tabs.contains(t)) return;
+        if (t != active) showTab(t);
+        if (!saveWarning("close this tab")) return;
+        int i = tabs.indexOf(t);
+        tabs.remove(t);
+        active = null;
+        if (tabs.isEmpty()) {
+            Tab n = new Tab();
+            n.undo = newUndo();
+            useUndo(n.undo);
+            tabs.add(n);
+            active = n;
+            super.newScene();
+            tabOpened(null);
+        } else {
+            restore(tabs.get(Math.min(i, tabs.size() - 1)));
+        }
+        syncStrip();
+    }
+
+    /** Quitting asks about every tab with changes, not only the one shown. */
+    @Override
+    public void shutdown() {
+        Tab shown = active;
+        for (Tab t : new ArrayList<>(tabs)) {
+            if (t == active || t.scene == null || !t.scene.isDirty()) continue;
+            showTab(t);
+            if (!saveWarning("quit")) return;
+            if (_scene != null) _scene.setDirty(false); // discarded or saved: not asked about again
+        }
+        if (shown != null && tabs.contains(shown)) showTab(shown);
+        super.shutdown();
+    }
+
+    /** The strip as the tabs are: one per tab, the one shown selected. */
+    private void syncStrip() {
+        if (strip == null) return;
+        switching = true;
+        try {
+            while (strip.getTabCount() > tabs.size()) strip.removeTabAt(strip.getTabCount() - 1);
+            while (strip.getTabCount() < tabs.size()) {
+                javax.swing.JPanel empty = new javax.swing.JPanel();
+                empty.setPreferredSize(new java.awt.Dimension(0, 0));
+                strip.addTab("", empty);
+            }
+            for (int i = 0; i < tabs.size(); i++) {
+                Tab t = tabs.get(i);
+                if (strip.getTabComponentAt(i) != tabComponent(t)) strip.setTabComponentAt(i, tabComponent(t));
+            }
+            if (active != null) strip.setSelectedIndex(tabs.indexOf(active));
+        } finally {
+            switching = false;
+        }
+        updateLabels();
+        strip.revalidate();
+        strip.repaint();
+    }
+
+    /** A tab's title with its close button (a middle click on the tab closes it too). */
+    private javax.swing.JComponent tabComponent(Tab t) {
+        if (t.component != null) return t.component;
+        javax.swing.JPanel p = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
+        p.setOpaque(false);
+        javax.swing.JButton x = new javax.swing.JButton("\u00d7");
+        x.setMargin(new java.awt.Insets(0, 3, 0, 3));
+        x.setFocusable(false);
+        x.setBorderPainted(false);
+        x.setContentAreaFilled(false);
+        x.setToolTipText("Close this tab");
+        x.addActionListener(e -> closeTab(t));
+        java.awt.event.MouseAdapter m = new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (SwingUtilities.isMiddleMouseButton(e)) closeTab(t);
+                else if (SwingUtilities.isLeftMouseButton(e)) showTab(t);
+            }
+        };
+        t.label.addMouseListener(m);
+        p.addMouseListener(m);
+        p.add(t.label);
+        p.add(x);
+        t.component = p;
+        return p;
+    }
+
+    /** Each tab's name, with a star when its scene has changes (the window's title is the editor's own, for the tab shown). */
+    private void updateLabels() {
+        if (strip == null) return;
+        boolean changed = false;
+        for (Tab t : tabs) {
+            java.io.File f = t == active ? _file : t.file;
+            com.threerings.tudey.data.TudeySceneModel s = t == active ? _scene : t.scene;
+            String name = (f == null ? "(new scene)" : f.getName()) + (s != null && s.isDirty() ? " *" : "");
+            if (!name.equals(t.shown)) {
+                t.shown = name;
+                t.label.setText(name);
+                t.label.setToolTipText(f == null ? "Not saved yet" : f.getPath());
+                changed = true;
+            }
+        }
+        if (changed) strip.revalidate();
+    }
+
     /** What the extra tools ask of the editor. */
     private PanelTool.Host panelHost() {
         return new PanelTool.Host() {

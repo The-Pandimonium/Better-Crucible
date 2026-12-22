@@ -3,6 +3,7 @@
 **Crucible Editor Controls**: a [Knight Launcher](https://github.com/lucasluqui/KnightLauncher) mod for Spiral Knights' Crucible scene editor. The editor with simpler, assignable controls and a set of tools for building scenes.
 
 * **Controls**: WASD to move, arrow keys, Ctrl + left drag or the middle button to turn the camera, the wheel to zoom, Ctrl + right click to delete what is under the cursor, hold the right button to hide the held piece so nothing is placed, Q/E and Alt + wheel to rotate the piece (Shift for 5 degrees), Page Up/Down to raise and lower the grid. The **Controls** menu assigns every control, with profiles (Legacy and Modern, the editor's own two schemes; New; and your own).
+* **Scene tabs**: scenes open in tabs above the scene view (File > Open and New open a new tab, or show the tab of a scene already open), each with its own changes, undo history, camera and scene type. A tab closes with its × button or a middle click, asking first when its scene has changes; quitting asks about every changed tab.
 * **Tools** (the **Tools** menu chooses which the tool bar shows, and in what order): Wire (connect anything that sends a signal to anything with a tag, one connection at a time), Errors (the validation errors with Move Camera buttons), Find, Tags (rename a tag everywhere), Lint (signals to nowhere, stacked props, empty shapes), Stats, Marks (camera bookmarks), Measure, Replace. Every tool has a collapsible explanation. A Path button (View > Path Buttons) on every property of the config editors copies its path.
 
 ## Install

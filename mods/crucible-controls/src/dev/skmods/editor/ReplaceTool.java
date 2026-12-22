@@ -187,7 +187,7 @@ final class ReplaceTool extends PanelTool {
             com.threerings.config.ConfigGroup[] groups = cfg().getGroups(type);
             toTree = new com.threerings.config.swing.ConfigTree(groups);
             com.threerings.config.swing.ConfigTreeFilterPanel filter = new com.threerings.config.swing.ConfigTreeFilterPanel(_editor.getMessageManager());
-            com.google.common.base.ChoosingFilter hidden = _editor.getChoosingFilter(type);
+            com.google.common.base.Predicate hidden = _editor.getChoosingFilter(type);
             if (hidden != null) filter.addHiddenConstraint(hidden);
             filter.setTree(toTree);
             final com.threerings.config.swing.ConfigTree tree = toTree;

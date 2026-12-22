@@ -1,26 +1,20 @@
 # Mapping report
 
-Classes named: 4515
+Classes named: 4730
 
-Fields named: 9677
+Fields named: 10735
 
-Methods named: 19290
+Methods named: 21271
 
-From the open-source libraries (samskivert, Clyde, Narya, Nenya; they win over personal names): 737 classes, 1257 fields, 6270 methods.
+From the open-source libraries (samskivert, Clyde, Narya, Nenya; they win over personal names): 742 classes, 1262 fields, 6380 methods.
 
-Where a personal name and the source disagreed: 109 (listed in conflicts.md)
+Where a personal name and the source disagreed: 2 (listed in conflicts.md)
 
-Personal mappings merged: 126 files; 35 classes, 42 fields, 61 methods, 5928 methods with parameter names (they win over every other name).
+Personal mappings merged: 2 files; 0 classes, 0 fields, 0 methods, 5957 methods with parameter names (they win over every other name).
 
-Not found in the jar (the game changed, or it is another jar): 0 fields, 1 methods.
+Not found in the jar (the game changed, or it is another jar): 0 fields, 0 methods.
 
-* name com/samskivert/util/AbstractIntSet for com/samskivert/util/x (personal) is taken by com/samskivert/util/a: not used
-* not applied, it overrides something outside the jar: com/samskivert/util/HashIntMap|entrySet|()Ljava/util/Set; -> intEntrySet
-* two names in one group of overriding methods: getChatDirector (source) / getChatManager (personal): kept getChatDirector
-* two names in one group of overriding methods: flip (source) / getBuffer (source): kept flip
-* two names in one group of overriding methods: dynamicInterface (personal) / getDObjectManager (source): kept getDObjectManager
-* two names in one group of overriding methods: getConfig (source) / config (personal): kept getConfig
-* two names in one group of overriding methods: client (personal) / getClient (source): kept getClient
+* two names in one group of overriding methods: getBuffer (source) / flip (source): kept getBuffer
 * two names in one group of overriding methods: requestFailed (source) / setInvocationId (source): kept requestFailed
 
 ## By kind of evidence
@@ -28,36 +22,32 @@ Not found in the jar (the game changed, or it is another jar): 0 fields, 1 metho
 ### Classes
 | evidence | count |
 |---|---|
-| extends | 1332 |
-| field | 78 |
-| implements | 547 |
-| loads | 110 |
-| method | 31 |
-| no evidence | 1643 |
-| personal | 35 |
-| setter | 2 |
-| source | 737 |
+| carried | 3241 |
+| extends | 405 |
+| field | 13 |
+| implements | 150 |
+| method | 1 |
+| no evidence | 178 |
+| source | 742 |
 
 ### Fields
 | evidence | count |
 |---|---|
-| assigned from | 269 |
-| constant text | 2 |
-| personal | 42 |
-| returned by | 120 |
-| source | 1257 |
-| stored from | 505 |
-| type | 7482 |
+| assigned from | 1 |
+| carried | 7215 |
+| returned by | 24 |
+| source | 1262 |
+| type | 2233 |
 
 ### Methods
 | evidence | count |
 |---|---|
-| bridge | 786 |
-| creates | 663 |
-| personal | 61 |
-| returns field | 912 |
-| sets field | 164 |
-| signature | 8674 |
-| source | 6270 |
-| uses the text | 1174 |
-| wraps | 586 |
+| bridge | 875 |
+| carried | 12797 |
+| creates | 27 |
+| returns field | 8 |
+| sets field | 7 |
+| signature | 1033 |
+| source | 6380 |
+| uses the text | 75 |
+| wraps | 69 |

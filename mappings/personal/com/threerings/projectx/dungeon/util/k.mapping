@@ -1,0 +1,4 @@
+CLASS com/threerings/projectx/dungeon/util/k com/threerings/projectx/dungeon/util/PawnAdvancerImpl
+	FIELD bzV weaponSlot I
+	METHOD Yw drawWeapon ()V
+	METHOD Yu shieldBash ()V
