@@ -96,8 +96,16 @@ final class PathCopier {
      * Puts a small "Path" button on a property editor: in its header row beside the collapse/expand and highlight buttons when it has one (objects,
      * lists, strings, references), else right after its label (numbers, flags, choices). Every level of a config gets one.
      */
+    /** Whether the editor is part of a Preferences window (Edit > Preferences shows the preferences object with the same property editors). */
+    private static boolean inPreferences(Component c) {
+        for (Component p = c; p != null; p = p.getParent())
+            if (p instanceof com.threerings.editor.swing.EditorPanel ep && ep.getObject() instanceof com.threerings.util.ToolUtil.EditablePrefs) return true;
+        return false;
+    }
+
     private static void decorate(final BasePropertyEditor be) {
         if (be.getClientProperty(MARK) != null || be.getClass().getSimpleName().equals("EditorPanel")) return;
+        if (inPreferences(be)) return; // a preference has no path in a config to copy
         Container host = null;
         int at = -1;
         for (Component ch : be.getComponents()) {

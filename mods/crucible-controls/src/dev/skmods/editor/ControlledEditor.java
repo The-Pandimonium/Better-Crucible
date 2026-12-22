@@ -193,22 +193,50 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     }
 
     /**
-     * The tools the Layers section does nothing for: they neither pick things nor add them (what a brush paints is always on the base layer, the panels
-     * read the whole scene, the Prefab tool has layers of its own). The section is hidden for them, as the editor already hides it for the Notes.
+     * The tools the Layers section does nothing for: they neither pick things nor put them in a layer (the panels read the whole scene, the Prefab tool
+     * has layers of its own). The section is hidden for them, as the editor already hides it for the Notes, unless View > Always Show Layers is on.
      */
     private static final java.util.Set<String> NO_LAYERS = java.util.Set.of(
-        "palette", "notepad", "tile_brush", "ground_brush", "wall_brush", "errors", "find", "tags", "lint", "stats", "marks", "measure", "prefab");
+        "palette", "notepad", "errors", "find", "tags", "lint", "stats", "marks", "measure", "prefab");
+    private static Boolean alwaysLayers;
+
+    /** View > Always Show Layers: the Layers section for every tool; off until switched on, and remembered. */
+    static boolean alwaysLayers() {
+        if (alwaysLayers == null) {
+            try {
+                alwaysLayers = ModConfig.settings().getBoolean("alwaysShowLayers", false);
+            } catch (RuntimeException e) {
+                alwaysLayers = false;
+            }
+        }
+        return alwaysLayers;
+    }
+
+    void setAlwaysLayers(boolean on) { // package-private for the checks
+        alwaysLayers = on;
+        try {
+            ModConfig.settings().putBoolean("alwaysShowLayers", on);
+        } catch (RuntimeException e) {
+            System.err.println("[editor] could not save the Always Show Layers setting: " + e);
+        }
+        showLayers(_activeTool);
+    }
 
     @Override
     protected void setActiveTool(EditorTool tool) {
         super.setActiveTool(tool);
+        showLayers(tool);
+    }
+
+    /** Shows the Layers section for the tool, or hides it (see {@link #NO_LAYERS}). */
+    private void showLayers(EditorTool tool) {
         if (_layers == null || _layerSplit == null) return;
         String name = null;
         for (Object e : _tools.entrySet()) {
             Map.Entry<?, ?> en = (Map.Entry<?, ?>) e;
             if (en.getValue() == tool) name = String.valueOf(en.getKey());
         }
-        boolean show = name == null || !NO_LAYERS.contains(name);
+        boolean show = alwaysLayers() || name == null || !NO_LAYERS.contains(name);
         if (show == _layers.isVisible()) return;
         if (show) {
             _layers.setVisible(true);
@@ -890,7 +918,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     // ---- the menus: the Controls menu, and the shortcuts of the profile ----
 
     private JMenu controlsMenu;
-    private javax.swing.JCheckBoxMenuItem pathItem;
+    private javax.swing.JCheckBoxMenuItem pathItem, layersItem;
     private ControlsDialog dialog;
     private final Map<String, KeyStroke> originals = new HashMap<>();
     private final Map<String, JMenuItem> items = new LinkedHashMap<>();
@@ -981,11 +1009,17 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             pathItem.setToolTipText("Show a Path button on every property of the config editors (copies the property's path)");
             pathItem.addActionListener(ev -> PathCopier.setShown(pathItem.isSelected()));
         }
+        if (layersItem == null) {
+            layersItem = new javax.swing.JCheckBoxMenuItem("Always Show Layers", alwaysLayers());
+            layersItem.setToolTipText("Show the Layers section whatever the tool (else only for the tools that pick things or put them in a layer)");
+            layersItem.addActionListener(ev -> setAlwaysLayers(layersItem.isSelected()));
+        }
         if (pathItem.getParent() == null) {
             for (int i = 0; i < bar.getMenuCount(); i++) {
                 JMenu m = bar.getMenu(i);
                 if (m != null && "View".equals(m.getText())) {
                     m.addSeparator();
+                    m.add(layersItem);
                     m.add(pathItem);
                     break;
                 }
