@@ -32,6 +32,8 @@ import javax.swing.event.DocumentListener;
  * or click a thing in the scene, or use what is selected. <b>2 With this</b>: choose what to put there from the configurations of the same kind (type to narrow
  * the list), or click a thing in the scene to use its configuration. <b>3 Where</b>: everywhere, or only in the selection. The things that would change are
  * outlined in coral as soon as both are chosen, and a line says how many; <b>Replace</b> makes the change (one step to undo).
+ * <b>Delete all</b> needs only step 1: it deletes every thing that uses what was chosen (everywhere, or only in the selection) instead of replacing it,
+ * and is one step to undo as well.
  */
 final class ReplaceTool extends PanelTool {
     private static final class Item {
@@ -82,7 +84,7 @@ final class ReplaceTool extends PanelTool {
     private final JCheckBox keep = new JCheckBox("Keep the tag and the settings of each thing", true);
     private final JLabel preview = new JLabel(" ");
     private final JLabel status = new JLabel(" ");
-    private final JButton replaceButton;
+    private final JButton replaceButton, deleteButton;
     private final JButton pickFrom, pickTo;
     private List<Item> allFrom = new ArrayList<>();
     private Consumer<TudeySceneModel.Entry> picking;
@@ -93,7 +95,8 @@ final class ReplaceTool extends PanelTool {
             "<b>1.</b> Choose what to replace: pick it from the list, click it in the scene, or use the selection. "
 + "<b>2.</b> Choose the replacement in the same configuration tree that the Place and Tiles tools use (it always shows the kind of thing chosen in step 1: props, tiles, actors, areas and so on), or click a thing in the scene. "
 + "<b>3.</b> Choose where: everywhere, or only in the selection. The things that would change are outlined in <font color='" + Colors.css(Colors.REPLACE) + "'><b>coral</b></font>, with a count. "
-+ "<b>Replace</b> applies the change and Undo reverses it. Positions and rotations stay the same.");
++ "<b>Replace</b> applies the change and Undo reverses it. Positions and rotations stay the same. "
++ "To <b>delete</b> instead, choose only what to replace (step 1) and press <b>Delete all</b>: every thing that uses it is removed (everywhere, or only in the selection), and Undo brings them back.");
         fromList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         fromList.addListSelectionListener(ev -> {
             if (!ev.getValueIsAdjusting() && !loading) fromChosen();
@@ -110,6 +113,9 @@ final class ReplaceTool extends PanelTool {
         pickTo = button("Click a thing", () -> pick(this::pickedTo, pickToButton()), "Click a thing in the scene: what it uses is what it is replaced with");
         replaceButton = button("Replace", this::replace, "Make the replacement (it can be undone)");
         replaceButton.setEnabled(false);
+        deleteButton = button("Delete all", this::deleteThem, "Delete everything chosen in step 1 from the scene (or from the selection) instead of replacing it. Undo brings it back");
+        deleteButton.setForeground(new java.awt.Color(150, 0, 20));
+        deleteButton.setEnabled(false);
 
         JPanel body = new JPanel();
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
@@ -122,10 +128,18 @@ final class ReplaceTool extends PanelTool {
         where.add(inSelection);
         where.add(keep);
         body.add(where);
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        bottom.add(replaceButton);
-        bottom.add(button("Show what changes", () -> refreshPreview(), "Outline the things that would change"));
-        bottom.add(button("Refresh", this::load, "Read what the scene uses again"));
+        JPanel acts = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        acts.add(replaceButton);
+        acts.add(deleteButton);
+        JPanel more = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        more.add(button("Show what changes", () -> refreshPreview(), "Outline the things that would change"));
+        more.add(button("Refresh", this::load, "Read what the scene uses again"));
+        acts.setAlignmentX(LEFT_ALIGNMENT);
+        more.setAlignmentX(LEFT_ALIGNMENT);
+        JPanel bottom = new JPanel();
+        bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+        bottom.add(acts);
+        bottom.add(more);
         JPanel south = new JPanel(new BorderLayout());
         south.add(preview, BorderLayout.NORTH);
         south.add(bottom, BorderLayout.CENTER);
@@ -401,14 +415,17 @@ final class ReplaceTool extends PanelTool {
             Item from = fromList.getSelectedValue();
             String to = toChosen != null && from != null && toChosen.equals(from.used.name) ? null : toChosen;
             replaceButton.setEnabled(false);
+            deleteButton.setEnabled(false);
             if (from == null) {
                 say(preview, "Choose what to replace (step 1).", false);
                 mark(new ArrayList<>(), 1f);
                 return;
             }
             List<TudeySceneModel.Entry> users = SceneTools.usersOf(scene(), from.used.kind, from.used.name, scopeKeys());
+            deleteButton.setEnabled(!users.isEmpty());
             if (to == null) {
-                say(preview, users.size() + " " + from.used.kind + (users.size() == 1 ? "" : "s") + " use " + from.used.name + ". Choose what to put there (step 2).", false);
+                say(preview, users.size() + " " + from.used.kind + (users.size() == 1 ? "" : "s") + " use " + from.used.name + ". Choose what to put there (step 2)"
+                    + (users.isEmpty() ? "." : ", or press Delete all to remove " + (users.size() == 1 ? "it" : "them") + "."), false);
             } else if (users.isEmpty()) {
                 say(preview, inSelection.isSelected() ? "Nothing in the selection uses " + from.used.name + "." : "Nothing uses it.", true);
             } else {
@@ -416,6 +433,28 @@ final class ReplaceTool extends PanelTool {
                 replaceButton.setEnabled(true);
             }
             mark(users, 120f);
+        }
+
+        /** Deletes what step 1 chose (in the scene or in the selection) instead of replacing it: one step to undo. */
+        private void deleteThem() {
+            Item from = fromList.getSelectedValue();
+            if (from == null) return;
+            Set<Object> only = scopeKeys();
+            int count = SceneTools.usersOf(scene(), from.used.kind, from.used.name, only).size();
+            if (count == 0) return;
+            String kinds = from.used.kind + (count == 1 ? "" : "s");
+            if (count > 25 && JOptionPane.showConfirmDialog(this, "Delete " + count + " " + kinds + " that use\n" + from.used.name + "\n"
+                    + (inSelection.isSelected() ? "in the selection" : "from the whole scene") + "?\n(Undo brings them back.)", "Delete all", JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
+            try {
+                WireModel.Change c = SceneTools.remove(scene(), from.used.kind, from.used.name, only);
+                if (!c.isEmpty()) host.apply(c);
+                say(status, c.notes.isEmpty() ? "Done." : c.notes.get(c.notes.size() - 1) + " (Undo takes it back)", c.isEmpty());
+            } catch (RuntimeException ex) {
+                say(status, "Could not delete: " + ex, true);
+                ex.printStackTrace();
+            }
+            SwingUtilities.invokeLater(this::load);
         }
 
         private void replace() {

@@ -636,6 +636,18 @@ final class SceneTools {
         return change;
     }
 
+    /**
+     * Deletes every thing whose configuration is {@code name} (of the kind), or only those whose key is in {@code only}: the same things
+     * {@link #usersOf} finds, taken out of the scene instead of given another configuration.
+     */
+    static WireModel.Change remove(TudeySceneModel scene, String kind, String name, Set<Object> only) {
+        WireModel.Change change = new WireModel.Change();
+        for (TudeySceneModel.Entry e : usersOf(scene, kind, name, only)) change.removed.add(e.getKey());
+        int n = change.removed.size();
+        change.notes.add("deleted " + n + " " + kind + (n == 1 ? "" : "s") + " that used " + name);
+        return change;
+    }
+
     static Set<Object> keysOf(TudeySceneModel.Entry[] entries) {
         Set<Object> keys = new HashSet<>();
         for (TudeySceneModel.Entry e : entries) keys.add(e.getKey());

@@ -1,6 +1,6 @@
 {
   "mod": {
-    "name": "Crucible Editor Controls",
+    "name": "Better Crucible",
     "description": "The Crucible editor with simpler controls you can reassign (Controls menu: WASD to move, the wheel to zoom, Ctrl + left drag or the middle button to turn the camera), scenes in tabs, and more tools: Wire (connects switches and triggers to what they open), Errors, Find, Tags, Lint, Stats, Marks, Measure and Replace. A Tools menu chooses which tools the tool bar shows.",
     "author": "The Pandemonium",
     "version": "1.30.0",

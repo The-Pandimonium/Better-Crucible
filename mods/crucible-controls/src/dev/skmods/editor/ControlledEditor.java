@@ -309,6 +309,16 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         toolNames.add(name);
     }
 
+    /**
+     * The editor's own layout puts the tools of the vertical tool bar (the one on the left) in a single column, so the tools that do not fit in the height of
+     * the window cannot be reached. In that bar the tools wrap into more columns when, and only when, they do not fit; see {@link ToolGridLayout}.
+     */
+    @Override
+    protected void configureToolGridLayout() {
+        super.configureToolGridLayout();
+        if (_toolgrid != null && _toolgrid.getOrientation() == javax.swing.SwingConstants.VERTICAL) ToolGridLayout.install(_toolgrid);
+    }
+
     /** The tool bar is complete: its buttons are kept by tool, and it is arranged as the Tools menu says. */
     private void captureToolbar(javax.swing.JComponent toolbar) {
         toolbarComponent = toolbar;
