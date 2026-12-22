@@ -28,10 +28,10 @@ public final class DarkMode {
     private static final Map<Object, Object> before = new HashMap<>();
     private static boolean on;
 
-    /** Whether dark mode was chosen. */
+    /** Whether dark mode was chosen: on for a new install (no setting yet), until it is switched off. */
     public static boolean wanted() {
         try {
-            return ModConfig.settings().getBoolean(KEY, false);
+            return ModConfig.settings().getBoolean(KEY, true);
         } catch (RuntimeException e) {
             return false;
         }
