@@ -420,11 +420,16 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                 int i = strip.getSelectedIndex();
                 if (i >= 0 && i < tabs.size()) showTab(tabs.get(i));
             });
-            left.remove(_toolbar);
-            javax.swing.JPanel north = new javax.swing.JPanel(new java.awt.BorderLayout());
-            north.add(_toolbar, java.awt.BorderLayout.NORTH);
-            north.add(strip, java.awt.BorderLayout.SOUTH);
-            left.add(north, java.awt.BorderLayout.NORTH);
+            // the strip goes on top of the scene view, not beside the tool bar: the tool bar stays where it was, so it can still be dragged to a side of the view
+            // and docked there (vertical), which the strip and the view are not pushed away by
+            java.awt.Component view = ((java.awt.BorderLayout) left.getLayout()).getLayoutComponent(java.awt.BorderLayout.CENTER);
+            if (view != null) {
+                left.remove(view);
+                javax.swing.JPanel center = new javax.swing.JPanel(new java.awt.BorderLayout());
+                center.add(strip, java.awt.BorderLayout.NORTH);
+                center.add(view, java.awt.BorderLayout.CENTER);
+                left.add(center, java.awt.BorderLayout.CENTER);
+            }
         }
         return pane;
     }
