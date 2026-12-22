@@ -47,7 +47,7 @@ import javax.swing.text.JTextComponent;
  */
 public abstract class ControlledEditor extends com.threerings.projectx.tools.SceneEditorImpl {
     /** The keys held that mean something to the camera or the stamp, with what they mean. */
-    private final Map<Integer, Controls.Act> down = new HashMap<>();
+    final Map<Integer, Controls.Act> down = new HashMap<>(); // the keys held (package-private for the checks)
     private boolean announced;
     private final Mouse mouse = new Mouse();
     private final Cam cam = new Cam();
@@ -183,10 +183,41 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             float opitch = count(Controls.Act.ORBIT_DOWN) - count(Controls.Act.ORBIT_UP);
             if (oyaw != 0f || opitch != 0f) cam.orbit(oyaw * 1.6f * dt, opitch * 1.6f * dt);
             if (x != 0f || y != 0f) cam.pan(x * speed, y * speed);
+            // where the camera is, at once: the scene (and its sky, which follows the camera) is ticked before the editor puts the camera where it now is,
+            // so a camera moved here and placed only later would leave the sky a frame behind, shifted the way the camera moves (the mouse does this too)
+            if (x != 0f || y != 0f || yaw != 0f || pitch != 0f || oyaw != 0f || opitch != 0f) cam.refresh();
         } else if (!down.isEmpty() && typing()) {
             down.clear();
         }
         super.updateView(dt);
+    }
+
+    /**
+     * The tools the Layers section does nothing for: they neither pick things nor add them (what a brush paints is always on the base layer, the panels
+     * read the whole scene, the Prefab tool has layers of its own). The section is hidden for them, as the editor already hides it for the Notes.
+     */
+    private static final java.util.Set<String> NO_LAYERS = java.util.Set.of(
+        "palette", "notepad", "tile_brush", "ground_brush", "wall_brush", "errors", "find", "tags", "lint", "stats", "marks", "measure", "prefab");
+
+    @Override
+    protected void setActiveTool(EditorTool tool) {
+        super.setActiveTool(tool);
+        if (_layers == null || _layerSplit == null) return;
+        String name = null;
+        for (Object e : _tools.entrySet()) {
+            Map.Entry<?, ?> en = (Map.Entry<?, ?>) e;
+            if (en.getValue() == tool) name = String.valueOf(en.getKey());
+        }
+        boolean show = name == null || !NO_LAYERS.contains(name);
+        if (show == _layers.isVisible()) return;
+        if (show) {
+            _layers.setVisible(true);
+            if (_layerDividerPos != 0) _layerSplit.setDividerLocation(_layerDividerPos);
+        } else {
+            _layerDividerPos = _layerSplit.getDividerLocation();
+            _layers.setVisible(false);
+        }
+        _layerSplit.revalidate();
     }
 
     private float count(Controls.Act a) {
