@@ -1545,6 +1545,22 @@ final class WireModel {
         return change;
     }
 
+    /** A new logic marker beside a thing holding one rule, and nothing else changed (one change, one undo). */
+    static Change ruleBeside(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near, HandlerConfig rule) {
+        float[] b = bounds(near, cfg);
+        int step = elevationOf(scene, near, cfg, 0);
+        Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
+        TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
+        args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        return change;
+    }
+
+    /** What a send does, as an action of its own: its signals to its targets, with their timers (nothing when it is not connected yet). */
+    static ActionConfig sendsOf(TudeySceneModel scene, ConfigManager cfg, Slot slot) {
+        List<Hop> hops = slot.hops(scene, cfg);
+        return hops.isEmpty() ? emptyAction() : build(new ArrayList<>(), hops);
+    }
+
     /** The tag a thing answers to, or the one it would be given (a new one, used by nothing). */
     static String plannedTag(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry e) {
         String cur = tagOf(e, cfg);
