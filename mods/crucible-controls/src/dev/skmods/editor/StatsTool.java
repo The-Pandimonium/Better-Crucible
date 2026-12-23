@@ -15,15 +15,15 @@ final class StatsTool extends PanelTool {
     private List<String> lines = new ArrayList<>();
 
     StatsTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Stats", "Stats: what the scene holds: counts, layers, size, tags, monsters, the configurations used most", Colors.NONE,
-            "A summary of the scene: how many things of each kind, the layers, the size and heights of the floor, tags, signals, monsters and the most used configurations. "
+        super(editor, host, "Stats", "Stats: What the scene holds, including counts, layers, size, tags, monsters, and the most-used configurations.", Colors.NONE,
+            "A summary of the scene: how many things of each kind, the layers, the size and heights of the floor, tags, signals, monsters, and the most-used configurations. "
 + "<b>Refresh</b> counts again after you edit, and <b>Copy</b> puts the report on the clipboard as text.");
         add(Ui.header(Ui.Glyph.CHART, Ui.Tone.ACCENT.color(), "Stats", "What the scene holds.",
             Ui.icon(Ui.Glyph.NOTE_PAD, () -> {
                 java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(String.join("\n", lines)), null);
                 status.say("Copied to the clipboard.", Ui.Tone.OK);
-            }, "Copy the report to the clipboard as text"),
-            Ui.primary("Refresh", Ui.Glyph.REFRESH, this::refresh, "Count again")), BorderLayout.NORTH);
+            }, "Copy the report to the clipboard as text."),
+            Ui.primary("Refresh", Ui.Glyph.REFRESH, this::refresh, "Count again.")), BorderLayout.NORTH);
         add(scrolling(list, 340, 230), BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
     }
@@ -66,7 +66,7 @@ final class StatsTool extends PanelTool {
                 rows.add(row(line.trim()));
             }
         }
-        if (lines.isEmpty()) list.add(Ui.empty(Ui.Glyph.CHART, Ui.Tone.NEUTRAL, "Nothing to count", "The scene is empty."));
+        if (lines.isEmpty()) list.add(Ui.empty(Ui.Glyph.CHART, Ui.Tone.NEUTRAL, "Nothing to Count", "The scene is empty."));
         list.revalidate();
         list.repaint();
     }

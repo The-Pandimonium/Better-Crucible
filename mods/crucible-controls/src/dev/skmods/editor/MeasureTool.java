@@ -18,7 +18,7 @@ final class MeasureTool extends PanelTool {
     private final Ui.Text first = Ui.text("", Ui.Role.BODY);
     private final Ui.Text second = Ui.text("", Ui.Role.BODY);
     private final Ui.Text result = Ui.text(" ", Ui.Role.BODY);
-    private final Ui.Toggle snap = Ui.toggle("Snap to tile centres", Ui.Tone.ACCENT, true, null);
+    private final Ui.Toggle snap = Ui.toggle("Snap to tile centers", Ui.Tone.ACCENT, true, null);
     private final Vector3f hit = new Vector3f();
     private float[] a, b;
     /** The start is green and the end is red; the line, the ruler and its numbers change from one to the other. */
@@ -27,13 +27,13 @@ final class MeasureTool extends PanelTool {
     private Marker markA, markB;
 
     MeasureTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Measure", "Measure: left click the start, right click the end, to see the distance and a ruler between them", Colors.MEASURE,
-            "<b>Left click</b> sets the start and <b>right click</b> sets the end. The distance is shown here, and the line is drawn with a ruler beside it: "
-            + "a tick at every tile, a longer one at every 5 tiles and the longest at every 10, with white numbers showing the distance from the start, which always face the camera. "
-            + "The start is <font color='#3ccc4c'><b>green</b></font> and the end is <font color='#ff4d40'><b>red</b></font>; the line and the ruler change colour between them.  Nothing in the scene changes.");
+        super(editor, host, "Measure", "Measure: Left-click the start and right-click the end to see the distance between them, with a ruler.", Colors.MEASURE,
+            "<b>Left-click</b> sets the start, and <b>right-click</b> sets the end. The distance is shown here, and the line is drawn with a ruler beside it: "
+            + "a tick at every tile, a longer one every 5 tiles, and the longest every 10, with white numbers that show the distance from the start and always face the camera. "
+            + "The start is <font color='#3ccc4c'><b>green</b></font> and the end is <font color='#ff4d40'><b>red</b></font>; the line and the ruler change color between them. Nothing in the scene changes.");
         JPanel body = Ui.stack(6);
-        body.add(Ui.header(Ui.Glyph.RULER, Ui.Tone.ACCENT.color(), "Measure", "Left click the start, right click the end.",
-            Ui.button("Clear", Ui.Glyph.TRASH, this::clear, "Forget the points")));
+        body.add(Ui.header(Ui.Glyph.RULER, Ui.Tone.ACCENT.color(), "Measure", "Left-click the start, then right-click the end.",
+            Ui.button("Clear", Ui.Glyph.TRASH, this::clear, "Clear both points.")));
         body.add(Ui.flow(snap));
         body.add(pointCard(first, Ui.of(START)));
         body.add(pointCard(second, Ui.of(END)));
@@ -111,8 +111,8 @@ final class MeasureTool extends PanelTool {
 
     /** The two points, as the cards show them. */
     private void labels() {
-        first.setText(a == null ? "<html><b>Start</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>left click a point</font></html>" : point("Start", a));
-        second.setText(b == null ? "<html><b>End</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>right click another</font></html>" : point("End", b));
+        first.setText(a == null ? "<html><b>Start</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>Left-click a point.</font></html>" : point("Start", a));
+        second.setText(b == null ? "<html><b>End</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>Right-click another point.</font></html>" : point("End", b));
         if (a == null || b == null) result.setText("<html><font color='" + Ui.css(Ui.muted()) + "'>Set both points to measure.</font></html>");
     }
 
@@ -130,7 +130,7 @@ final class MeasureTool extends PanelTool {
         if (a != null && b != null) {
             float dx = b[0] - a[0], dy = b[1] - a[1];
             double d = Math.sqrt(dx * dx + dy * dy);
-            result.setText(String.format(Locale.ROOT, "<html><span style='font-size:15pt'><b>%.2f</b></span> tiles<br>across %.1f, along %.1f<br>%d steps (diagonals count as one), %d without diagonals</html>", d, Math.abs(dx), Math.abs(dy), Math.round(Math.max(Math.abs(dx), Math.abs(dy))), Math.round(Math.abs(dx) + Math.abs(dy))));
+            result.setText(String.format(Locale.ROOT, "<html><span style='font-size:15pt'><b>%.2f</b></span> tiles<br>%.1f across and %.1f along<br>%d steps counting diagonals as one, or %d without diagonals</html>", d, Math.abs(dx), Math.abs(dy), Math.round(Math.max(Math.abs(dx), Math.abs(dy))), Math.round(Math.abs(dx) + Math.abs(dy))));
         }
         rebuild();
     }

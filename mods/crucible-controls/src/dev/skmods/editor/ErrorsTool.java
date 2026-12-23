@@ -81,7 +81,7 @@ public final class ErrorsTool extends EditorTool {
         setLayout(new BorderLayout(0, 6));
         JPanel north = Ui.stack(6);
         north.add(Ui.header(Ui.Glyph.ERROR, Ui.Tone.ERROR.color(), "Errors", "What the game's own check reports. A scene with errors cannot be played or published.",
-            Ui.primary("Check again", Ui.Glyph.REFRESH, this::refresh, "Run the game's validation again")));
+            Ui.primary("Check Again", Ui.Glyph.REFRESH, this::refresh, "Run the game's validation again.")));
         north.add(summary);
         add(north, BorderLayout.NORTH);
         JScrollPane scroll = Ui.scroll(list);
@@ -104,7 +104,7 @@ public final class ErrorsTool extends EditorTool {
         button.setMinimumSize(size);
         button.setMaximumSize(size);
         button.setPreferredSize(size);
-        button.setToolTipText("Errors: list what the editor's validation complains about, and go to where it is");
+        button.setToolTipText("Errors: List what the editor's validation reports, and go to where each problem is.");
     }
 
     /** The tool was chosen: look again, since the scene has changed since last time. */
@@ -128,31 +128,31 @@ public final class ErrorsTool extends EditorTool {
     }
 
     private static final List<Kind> KINDS = List.of(
-        new Kind("^Flooring is not continuous", "Floor heights do not meet",
-            "A tile you can walk on touches floor (sideways or only at a corner) that is more than half a step higher or lower. Players could not cross that edge.",
+        new Kind("^Flooring is not continuous", "Floor Heights Do Not Meet",
+            "A walkable tile touches floor (at its side or only at a corner) that is more than half a step higher or lower. Players cannot cross that edge.",
             "Put a ramp between the two heights, make them the same height, or put a wall or blocked tile between them.").walk(),
-        new Kind("^Missing tile", "Hole next to walkable floor", "A tile you can walk on is next to a cell that has no tile at all: a player could step off the level.",
+        new Kind("^Missing tile", "Hole Next to Walkable Floor", "A walkable tile is next to a cell with no tile at all, so a player could step off the level.",
             "Fill the cell with floor, or put a wall there.").walk(),
-        new Kind("^No walkable path between the connectors", "Connectors are not joined", "There is no way to walk from one connector to another.",
-            "Join them with floor (the walkable check shows which parts are cut off).").walk(),
-        new Kind("^Connector is blocked", "Connector is blocked", "Something stands in the opening of a connector, so it cannot be walked through.", "Clear the cells in front of the connector."),
-        new Kind("^Connector at .*: ", "Connector neck is wrong", "Each connector needs a straight neck: 3 rows of 5 walkable floor tiles at its height, between straight edge pieces, with 1 empty tile beside each edge piece.",
-            "Fix the cell named, then check again."),
-        new Kind("^Each connector needs a straight neck", "How a connector neck is built", "3 rows of 5 walkable floor tiles at the connector's height, between straight edge pieces (not corners), with 1 empty tile beside each edge piece.", null),
-        new Kind("^Width and height of level must be", "Level is too big", "The level must be less than 512 tiles wide and tall.", "Remove what lies furthest out."),
-        new Kind("^Tile too far from camera", "Out of the camera's reach", "The Blast Network camera only sees 30 tiles around it, and this tile is further away.", "Move the camera to the middle, or bring the tiles closer."),
-        new Kind("^Exactly 1 'Camera/Blast Network'", "Camera needed", "A Blast Network level needs exactly one 'Camera/Blast Network' prop, in the middle of where players are.", "Place one with the Place tool (or remove the extras)."),
-        new Kind("^You need at least 8 entrances", "Not enough entrances", "A room needs at least 8 entrances ('Dynamic/Portal/Level Start').", "Place more Level Start portals."),
-        new Kind("^Connector must face east or west", "Connector faces the wrong way", "Connectors in this kind of level must open to the east or the west.", "Turn the connector."),
-        new Kind("^Connector tiles not permitted", "Connectors are not allowed here", "This kind of level cannot have connector tiles.", "Remove them."),
-        new Kind("^(Special cameras aren't allowed|No cameras permitted|Invalid camera found|'.*' is required, and no other cameras)", "Camera not allowed", "This kind of level allows only its own camera.", "Remove the other cameras (the Globals tool lists them)."),
-        new Kind("^At most one ", "Too many of one global", "A level can have only one music, global sound, skybox and fog, and up to two global particles.", "Remove the extra ones in the Globals tool."),
-        new Kind("^(Control point missing tag|Reused cp tag|Control point doesn't have valid tag|No control points found)", "Control points", "Each control point needs its own tag: CP1, CP2 ...", "Give each control point a different tag."),
-        new Kind("^Base connections invalid", "Base connections", "Exactly one of each base connection is needed.", null),
-        new Kind("^Entry intersects the (left|right)", "Something in a locker room", "Nothing may be placed in the teams' locker rooms.", "Move it out of the locker room."),
-        new Kind("^Entrance portals may not be used in Lockdown", "Entrance portal in Lockdown", "Lockdown levels cannot use entrance portals.", "Remove it."),
-        new Kind("^Lockdown Control Points not permitted", "Lockdown control point", "Only Lockdown levels can have Lockdown control points.", "Remove it."),
-        new Kind("^Blank (tile|placeable|scene global) entry found", "Empty thing in the scene", "Something in the scene has no configuration.", "Find it and delete it."));
+        new Kind("^No walkable path between the connectors", "Connectors Are Not Joined", "There is no way to walk from one connector to another.",
+            "Join them with floor. (The Walkable tool shows which parts are cut off.)").walk(),
+        new Kind("^Connector is blocked", "Connector Is Blocked", "Something stands in the opening of a connector, so it cannot be walked through.", "Clear the cells in front of the connector."),
+        new Kind("^Connector at .*: ", "Connector Neck Is Wrong", "Each connector needs a straight neck: 3 rows of 5 walkable floor tiles at its height, between straight edge pieces, with 1 empty tile beside each edge piece.",
+            "Fix the named cell, then check again."),
+        new Kind("^Each connector needs a straight neck", "How a Connector Neck Is Built", "It is 3 rows of 5 walkable floor tiles at the connector's height, between straight edge pieces (not corners), with 1 empty tile beside each edge piece.", null),
+        new Kind("^Width and height of level must be", "Level Is Too Big", "The level must be less than 512 tiles wide and tall.", "Remove whatever lies furthest out."),
+        new Kind("^Tile too far from camera", "Out of the Camera's Reach", "The Blast Network camera only sees 30 tiles around it, and this tile is farther away.", "Move the camera to the middle, or bring the tiles closer."),
+        new Kind("^Exactly 1 'Camera/Blast Network'", "Camera Needed", "A Blast Network level needs exactly one 'Camera/Blast Network' prop, in the middle of where players are.", "Place one with the Place tool, or remove the extras."),
+        new Kind("^You need at least 8 entrances", "Not Enough Entrances", "A room needs at least 8 entrances ('Dynamic/Portal/Level Start').", "Place more Level Start portals."),
+        new Kind("^Connector must face east or west", "Connector Faces the Wrong Way", "Connectors in this kind of level must open to the east or the west.", "Rotate the connector."),
+        new Kind("^Connector tiles not permitted", "Connectors Are Not Allowed Here", "This kind of level cannot have connector tiles.", "Remove them."),
+        new Kind("^(Special cameras aren't allowed|No cameras permitted|Invalid camera found|'.*' is required, and no other cameras)", "Camera Not Allowed", "This kind of level allows only its own camera.", "Remove the other cameras. (The Globals tool lists them.)"),
+        new Kind("^At most one ", "Too Many of One Global", "A level can have only one music track, global sound, skybox, and fog, and up to two global particle effects.", "Remove the extra ones in the Globals tool."),
+        new Kind("^(Control point missing tag|Reused cp tag|Control point doesn't have valid tag|No control points found)", "Control Points", "Each control point needs its own tag: CP1, CP2, and so on.", "Give each control point a different tag."),
+        new Kind("^Base connections invalid", "Base Connections", "Exactly one of each base connection is needed.", null),
+        new Kind("^Entry intersects the (left|right)", "Something in a Locker Room", "Nothing may be placed in the teams' locker rooms.", "Move it out of the locker room."),
+        new Kind("^Entrance portals may not be used in Lockdown", "Entrance Portal in Lockdown", "Lockdown levels cannot use entrance portals.", "Remove it."),
+        new Kind("^Lockdown Control Points not permitted", "Lockdown Control Point", "Only Lockdown levels can have Lockdown control points.", "Remove it."),
+        new Kind("^Blank (tile|placeable|scene global) entry found", "Empty Thing in the Scene", "Something in the scene has no configuration.", "Find it and delete it."));
 
     private static Kind kindOf(String text) {
         for (Kind k : KINDS) if (k.match.matcher(text).find()) return k;
@@ -179,7 +179,7 @@ public final class ErrorsTool extends EditorTool {
             summary.edge(Ui.Tone.OK.color());
             summary.add(new JLabel(Ui.Glyph.CHECK.icon(18, Ui.Tone.OK)), BorderLayout.WEST);
             summary.add(Ui.text("The scene is valid.", Ui.Role.BODY).tone(Ui.Tone.OK.color()), BorderLayout.CENTER);
-            list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to fix", "The game's check found no errors."));
+            list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to Fix", "The game's check found no errors."));
             status.say(" ", null);
         } else {
             summary.edge(Ui.Tone.ERROR.color());
@@ -187,7 +187,7 @@ public final class ErrorsTool extends EditorTool {
             summary.add(Ui.text(errors.size() + (errors.size() == 1 ? " error" : " errors") + (groups.size() < errors.size() ? " of " + groups.size() + (groups.size() == 1 ? " kind" : " kinds") : ""), Ui.Role.BODY)
                 .tone(Ui.Tone.ERROR.color()), BorderLayout.CENTER);
             for (java.util.Map.Entry<Object, List<String>> g : groups.entrySet()) list.add(card(g.getKey() instanceof Kind ? (Kind) g.getKey() : null, g.getValue()));
-            status.say("Click a place to move the camera there; it is outlined in red.", null);
+            status.say("Click a place to move the camera there. It is outlined in red.", null);
         }
         summary.revalidate();
         list.revalidate();
@@ -224,15 +224,15 @@ public final class ErrorsTool extends EditorTool {
             String at = "(" + Math.round(p.minX) + ", " + Math.round(p.minY) + ")";
             if (!seen.add(at)) continue;
             if (++shown > 40) continue;
-            Ui.Flat b = Ui.button(at, Ui.Glyph.GO, () -> goTo(p), "Move the camera there and outline it in red");
+            Ui.Flat b = Ui.button(at, Ui.Glyph.GO, () -> goTo(p), "Move the camera there and outline it in red.");
             b.setFont(Ui.font(java.awt.Font.PLAIN, 11f));
             places.add(b);
         }
-        if (shown > 40) places.add(Ui.chip("+" + (shown - 40) + " more", Ui.Tone.NEUTRAL));
+        if (shown > 40) places.add(Ui.chip("and " + (shown - 40) + " more", Ui.Tone.NEUTRAL));
         if (!places.isEmpty()) lines.add(Ui.flow(places.toArray(new java.awt.Component[0])));
         javax.swing.JComponent[] actions = {};
         if (kind != null && kind.walkable && showWalkable != null)
-            actions = new javax.swing.JComponent[] {Ui.icon(Ui.Glyph.STEPS, showWalkable, "Open the walkable check: it shows the floor's heights and where they do not meet")};
+            actions = new javax.swing.JComponent[] {Ui.icon(Ui.Glyph.STEPS, showWalkable, "Open the Walkable tool, which shows the floor's heights and where they do not meet.")};
         return Ui.item(Ui.Glyph.ERROR, Ui.Tone.ERROR, title, lines.toArray(new javax.swing.JComponent[0]), actions);
     }
 
@@ -241,7 +241,7 @@ public final class ErrorsTool extends EditorTool {
         Matcher m = kind.match.matcher(text);
         if (!m.find()) return null;
         String rest = text.substring(m.end()).replaceFirst("^[:\\s]+", "").trim();
-        if (kind.title.startsWith("Connector neck")) return text.replaceFirst("^Connector at ", "At ");
+        if (kind.title.startsWith("Connector Neck")) return text.replaceFirst("^Connector at ", "At ");
         if (rest.isEmpty() || rest.matches("[\\[(]?-?\\d+(\\.\\d+)?, -?\\d+(\\.\\d+)?[\\])]?.*") || rest.matches("near .*")) return null;
         return text;
     }

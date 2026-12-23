@@ -29,7 +29,8 @@ final class Logic {
         Line(int depth, Kind kind, String text) {
             this.depth = depth;
             this.kind = kind;
-            this.text = text;
+            // each step reads as a sentence: it starts with a capital
+            this.text = text == null || text.isEmpty() ? "" : Character.toUpperCase(text.charAt(0)) + text.substring(1);
         }
     }
 
@@ -60,7 +61,7 @@ final class Logic {
             case "WarnTimer": {
                 Object limit = field(h, "limit");
                 String times = limit instanceof Integer && (Integer) limit > 0 ? ", " + limit + " times" : "";
-                return "Every " + num(field(h, "interval")) + " s" + times;
+                return "Every " + seconds(field(h, "interval")) + times;
             }
             case "Intersection":
                 return "While something touches it";
@@ -69,7 +70,7 @@ final class Logic {
             case "IntersectionStop":
                 return "When something leaves it";
             case "ThresholdIntersectionCount":
-                return "When " + num(field(h, "threshold")) + " or more are in it";
+                return "When " + num(field(h, "threshold")) + " or more things are in it";
             case "OneTimeIntersection":
                 return "The first time something enters it";
             case "IdleIntersection":
@@ -111,7 +112,7 @@ final class Logic {
 
     private static void add(List<Line> out, ActionConfig a, int d) {
         if (a == null) {
-            out.add(new Line(d, Kind.DO, "nothing"));
+            out.add(new Line(d, Kind.DO, "do nothing"));
             return;
         }
         if (d > 8) {
@@ -121,20 +122,20 @@ final class Logic {
         String n = a.getClass().getSimpleName();
         switch (n) {
             case "None":
-                out.add(new Line(d, Kind.DO, "nothing"));
+                out.add(new Line(d, Kind.DO, "do nothing"));
                 return;
             case "Compound": {
                 Object[] list = (Object[]) field(a, "actions");
-                if (list == null || list.length == 0) out.add(new Line(d, Kind.DO, "nothing"));
+                if (list == null || list.length == 0) out.add(new Line(d, Kind.DO, "do nothing"));
                 else for (Object o : list) add(out, (ActionConfig) o, d);
                 return;
             }
             case "Conditional": {
-                out.add(new Line(d, Kind.IF, "if " + condition((ConditionConfig) field(a, "condition"))));
+                out.add(new Line(d, Kind.IF, ifLine(condition((ConditionConfig) field(a, "condition")))));
                 add(out, (ActionConfig) field(a, "action"), d + 1);
                 ActionConfig e = (ActionConfig) field(a, "elseAction");
                 if (e != null && !e.getClass().getSimpleName().equals("None")) {
-                    out.add(new Line(d, Kind.ELSE, "otherwise"));
+                    out.add(new Line(d, Kind.ELSE, "otherwise:"));
                     add(out, e, d + 1);
                 }
                 return;
@@ -142,30 +143,30 @@ final class Logic {
             case "Switch": {
                 Object[] cases = (Object[]) field(a, "cases");
                 if (cases != null) for (Object c : cases) {
-                    out.add(new Line(d, Kind.IF, "if " + condition((ConditionConfig) field(c, "condition"))));
+                    out.add(new Line(d, Kind.IF, ifLine(condition((ConditionConfig) field(c, "condition")))));
                     add(out, (ActionConfig) field(c, "action"), d + 1);
                 }
                 ActionConfig def = (ActionConfig) field(a, "defaultAction");
                 if (def != null && !def.getClass().getSimpleName().equals("None")) {
-                    out.add(new Line(d, Kind.ELSE, "otherwise"));
+                    out.add(new Line(d, Kind.ELSE, "otherwise:"));
                     add(out, def, d + 1);
                 }
                 return;
             }
             case "ExpressionSwitch": {
                 Object[] cases = (Object[]) field(a, "cases");
-                out.add(new Line(d, Kind.IF, "depending on a value (" + (cases == null ? 0 : cases.length) + " cases)"));
+                out.add(new Line(d, Kind.IF, "depending on a value (" + (cases == null ? 0 : cases.length) + (cases != null && cases.length == 1 ? " case):" : " cases):")));
                 if (cases != null) for (Object c : cases) add(out, (ActionConfig) field(c, "action"), d + 1);
                 return;
             }
             case "Random": {
                 Object[] list = (Object[]) field(a, "actions");
-                out.add(new Line(d, Kind.RANDOM, "one of these at random"));
+                out.add(new Line(d, Kind.RANDOM, "do one of these at random:"));
                 if (list != null) for (Object w : list) add(out, (ActionConfig) field(w, "action"), d + 1);
                 return;
             }
             case "Delayed":
-                out.add(new Line(d, Kind.WAIT, "wait " + ms(field(a, "delay")) + (num0(field(a, "variance")) ? "" : " (up to " + ms(field(a, "variance")) + " more)") + ", then"));
+                out.add(new Line(d, Kind.WAIT, "wait " + ms(field(a, "delay")) + (num0(field(a, "variance")) ? "" : " (up to " + ms(field(a, "variance")) + " more)") + ", then:"));
                 add(out, (ActionConfig) field(a, "action"), d + 1);
                 return;
             case "TargetedAction":
@@ -206,7 +207,7 @@ final class Logic {
                 return;
             case "DamageRegion":
             case "DamageRegionFromPoint":
-                out.add(new Line(d, Kind.HARM, "damage what is in an area" + amount(a)));
+                out.add(new Line(d, Kind.HARM, "damage everything in an area" + amount(a)));
                 return;
             default:
                 out.add(new Line(d, Kind.DO, words(n).toLowerCase(Locale.ROOT) + brief(a)));
@@ -227,17 +228,17 @@ final class Logic {
             case "InstanceOf":
                 return target((TargetConfig) field(c, "target")) + (not ? " is not" : " is") + " a " + shortClass(str(field(c, "logicClass")));
             case "Random":
-                return "a " + Math.round(100 * fl(field(c, "probability"))) + "% chance";
+                return "a random roll succeeds (" + Math.round(100 * fl(field(c, "probability"))) + "% chance)";
             case "Limit":
-                return "fewer than " + num(field(c, "limit")) + " times so far";
+                return "it has run fewer than " + num(field(c, "limit")) + " times so far";
             case "Cooldown":
-                return "at least " + ms(field(c, "time")) + " since last time";
+                { String t = ms(field(c, "time")); return "at least " + t + (t.equals("1 second") ? " has" : " have") + " passed since the last time"; }
             case "DistanceWithin":
                 return target((TargetConfig) field(c, "first")) + " is " + num(field(c, "minimum")) + " to " + num(field(c, "maximum")) + " tiles from " + target((TargetConfig) field(c, "second"));
             case "Intersecting":
                 return "two areas overlap";
             case "IntersectsScene":
-                return "an area hits the level";
+                return "an area touches the level";
             case "All":
             case "Any": {
                 Object[] list = (Object[]) field(c, "conditions");
@@ -248,9 +249,9 @@ final class Logic {
             case "Not":
                 return "not " + condition((ConditionConfig) field(c, "condition"));
             case "Action":
-                return "doing an action works";
+                return "an action succeeds";
             case "Health":
-                return "health of " + target((TargetConfig) field(c, "target")) + " is in range";
+                return "the health of " + target((TargetConfig) field(c, "target")) + " is in range";
             case "HasLift":
                 return target((TargetConfig) field(c, "target")) + " has a lift";
             case "HasPartyMemory":
@@ -400,7 +401,19 @@ final class Logic {
     /** Milliseconds as seconds: "1.5 s". */
     private static String ms(Object o) {
         if (!(o instanceof Number)) return "?";
-        return num(((Number) o).doubleValue() / 1000.0) + " s";
+        return seconds(((Number) o).doubleValue() / 1000.0);
+    }
+
+    /** A time in seconds, in words: "1 second", "2.5 seconds". */
+    private static String seconds(Object o) {
+        if (!(o instanceof Number)) return "?";
+        double v = ((Number) o).doubleValue();
+        return num(v) + (v == 1 ? " second" : " seconds");
+    }
+
+    /** The line of a condition: "if ...", or "always" when it always holds. */
+    private static String ifLine(String condition) {
+        return condition.equals("always") ? "always:" : "if " + condition + ":";
     }
 
     /** A public field of the object, found by name in it or above it; null when it has none. */

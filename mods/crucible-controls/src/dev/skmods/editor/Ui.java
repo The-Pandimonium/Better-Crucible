@@ -355,16 +355,25 @@ final class Ui {
         if (title != null) body.add(html("<b>" + escape(title) + "</b>", Role.BODY, 230));
         if (lines != null) for (JComponent l : lines) if (l != null) body.add(l);
         c.add(body, BorderLayout.CENTER);
-        if (actions.length > 0) c.add(actions(actions), BorderLayout.EAST);
+        if (actions.length > 0) c.add(actionsTop(actions), BorderLayout.EAST);
         return c;
     }
 
     /** Buttons side by side, at the top. */
-    static JComponent actions(JComponent... buttons) {
+    static JComponent actionsTop(JComponent... buttons) {
         JPanel row = clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0)));
         for (JComponent b : buttons) if (b != null) row.add(b);
         JPanel wrap = clear(new JPanel(new BorderLayout()));
         wrap.add(row, BorderLayout.NORTH);
+        return wrap;
+    }
+
+    /** Buttons side by side, centred on the height of the row they end (a row of one or two lines: a connection, a sender). */
+    static JComponent actions(JComponent... buttons) {
+        JPanel row = clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0)));
+        for (JComponent b : buttons) if (b != null) row.add(b);
+        JPanel wrap = clear(new JPanel(new java.awt.GridBagLayout()));
+        wrap.add(row);
         return wrap;
     }
 
@@ -469,6 +478,27 @@ final class Ui {
             setMargin(new Insets(2, text == null || text.isEmpty() ? 4 : 8, 2, text == null || text.isEmpty() ? 4 : 8));
             setBorder(BorderFactory.createEmptyBorder(3, text == null || text.isEmpty() ? 5 : 9, 3, text == null || text.isEmpty() ? 5 : 9));
             setIconTextGap(5);
+        }
+
+        /** Every button with text is as tall as the others (with an icon or without), and one with only an icon is a square: icon and text sit in the middle. */
+        @Override
+        public java.awt.Dimension getPreferredSize() {
+            java.awt.Dimension d = super.getPreferredSize();
+            if (getText() == null || getText().isEmpty()) {
+                int s = Math.max(24, Math.max(d.width, d.height));
+                return new java.awt.Dimension(s, s);
+            }
+            return new java.awt.Dimension(d.width, Math.max(d.height, 26));
+        }
+
+        @Override
+        public java.awt.Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public java.awt.Dimension getMaximumSize() {
+            return getPreferredSize();
         }
 
         /** Red text and icon: a button that removes things. */
@@ -612,6 +642,8 @@ final class Ui {
         void say(String text, Tone t) {
             tone = t == null ? Tone.NEUTRAL : t;
             setIcon(t == Tone.ERROR ? Glyph.ERROR.icon(12, t) : t == Tone.OK ? Glyph.CHECK.icon(12, t) : t == Tone.WARNING ? Glyph.WARNING.icon(12, t) : null);
+            // a status is a sentence: it starts with a capital (the notes of a change are written to be joined, in lower case)
+            if (text != null && !text.isEmpty() && Character.isLowerCase(text.charAt(0))) text = Character.toUpperCase(text.charAt(0)) + text.substring(1);
             setText("<html><body style='width:330px'>" + escape(text) + "</body></html>");
         }
 

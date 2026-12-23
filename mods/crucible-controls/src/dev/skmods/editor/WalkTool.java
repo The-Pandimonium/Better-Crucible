@@ -46,14 +46,14 @@ final class WalkTool extends PanelTool {
     }
 
     WalkTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Walkable", "Walkable: where players can walk, and where floor heights do not meet", Colors.NONE,
-            "Works out where players can walk the way the game's own check does: from the level's entrances and connectors over every cell nothing blocks. "
-+ "It outlines that area in <font color='#3fb950'><b>green</b></font>, marks in <font color='#f85149'><b>red</b></font> where a walkable cell meets floor more than half a step higher or lower "
-+ "(sideways or only at a corner) with nothing blocking the step, and holes beside walkable floor, and outlines in <font color='#d29922'><b>amber</b></font> floor no player can reach. "
-+ "These are what the Errors tool reports as \"Flooring is not continuous\" and \"Missing tile\". Fix a seam with a ramp, by making both sides the same height, or by putting a wall or blocking tile between them.");
+        super(editor, host, "Walkable", "Walkable: Where players can walk, and where floor heights do not meet.", Colors.NONE,
+            "It works out where players can walk the same way the game's own check does: from the level's entrances and connectors, across every cell that nothing blocks. "
++ "It outlines that area in <font color='#3fb950'><b>green</b></font>. It marks in <font color='#f85149'><b>red</b></font> where a walkable cell meets floor more than half a step higher or lower "
++ "(at its side or only at a corner) with nothing blocking the step, as well as holes beside walkable floor. Floor that no player can reach is outlined in <font color='#d29922'><b>amber</b></font>. "
++ "These are what the Errors tool reports as \u201cFlooring is not continuous\u201d and \u201cMissing tile\u201d. To fix a seam, add a ramp, make both sides the same height, or put a wall or blocking tile between them.");
         JPanel north = Ui.stack(6);
         north.add(Ui.header(Ui.Glyph.STEPS, Ui.Tone.OK.color(), "Walkable", "Where players can walk, and where floor heights do not meet.",
-            Ui.primary("Check", Ui.Glyph.REFRESH, this::refresh, "Work out the walkable area again")));
+            Ui.primary("Check", Ui.Glyph.REFRESH, this::refresh, "Work out the walkable area again.")));
         for (Ui.Toggle t : new Ui.Toggle[] {showWalk, showSeams, showLost}) t.addActionListener(ev -> draw());
         north.add(Ui.flow(showWalk, showSeams, showLost));
         add(north, BorderLayout.NORTH);
@@ -87,7 +87,7 @@ final class WalkTool extends PanelTool {
     static Result look(TudeySceneModel scene, ConfigManager cfg, Object loveType) {
         Result r = new Result();
         if (loveType == null) {
-            r.failed = "The level's type is not known yet (save or open it as a Crucible level).";
+            r.failed = "The level's type is not known yet. Save it, or open it as a Crucible level.";
             return r;
         }
         Set<Coord> walk, missing;
@@ -200,7 +200,7 @@ final class WalkTool extends PanelTool {
         Result r = last;
         if (r == null) return;
         if (r.failed != null) {
-            list.add(Ui.item(Ui.Glyph.WARNING, Ui.Tone.WARNING, "Cannot work it out", new JComponent[] {Ui.wrap(r.failed, Ui.Role.MUTED, 260)}));
+            list.add(Ui.item(Ui.Glyph.WARNING, Ui.Tone.WARNING, "Could Not Check the Level", new JComponent[] {Ui.wrap(r.failed, Ui.Role.MUTED, 260)}));
             status.say(" ", null);
             list.revalidate();
             list.repaint();
@@ -212,7 +212,7 @@ final class WalkTool extends PanelTool {
         s.add(Ui.flow(Ui.chip(r.walk.size() + " walkable cells", Ui.Tone.OK, Ui.Glyph.STEPS),
             Ui.chip(r.seams.size() + (r.seams.size() == 1 ? " seam" : " seams"), r.seams.isEmpty() ? Ui.Tone.NEUTRAL : Ui.Tone.ERROR, Ui.Glyph.ERROR),
             Ui.chip(r.missing.size() + (r.missing.size() == 1 ? " hole" : " holes"), r.missing.isEmpty() ? Ui.Tone.NEUTRAL : Ui.Tone.ERROR, Ui.Glyph.WARNING),
-            Ui.chip(r.lost.size() + " unreachable", r.lost.isEmpty() ? Ui.Tone.NEUTRAL : Ui.Tone.WARNING, Ui.Glyph.EYE)));
+            Ui.chip(r.lost.size() + " unreachable cells", r.lost.isEmpty() ? Ui.Tone.NEUTRAL : Ui.Tone.WARNING, Ui.Glyph.EYE)));
         TreeMap<Float, Integer> heights = new TreeMap<>();
         for (Coord c : r.walk) {
             Float v = r.z.get(c);
@@ -223,7 +223,7 @@ final class WalkTool extends PanelTool {
             int shown = 0;
             for (Map.Entry<Float, Integer> h : heights.entrySet()) {
                 if (++shown > 10) break;
-                hs.add(Ui.chip("height " + num(h.getKey()) + ": " + h.getValue(), Ui.Tone.NEUTRAL));
+                hs.add(Ui.chip("Height " + num(h.getKey()) + ": " + h.getValue() + (h.getValue() == 1 ? " cell" : " cells"), Ui.Tone.NEUTRAL));
             }
             s.add(Ui.text("Walkable floor by height", Ui.Role.SMALL));
             s.add(Ui.flow(hs.toArray(new java.awt.Component[0])));
@@ -268,12 +268,12 @@ final class WalkTool extends PanelTool {
             for (List<Coord> g : gs) {
                 if (++n > 30) break;
                 list.add(placeCard(g, Ui.Glyph.EYE, Ui.Tone.WARNING, g.size() + (g.size() == 1 ? " cell" : " cells") + " cut off",
-                    "Open floor that no entrance leads to. Not an error, but players will never stand there: join it to the rest, or block it off on purpose."));
+                    "No entrance leads to this open floor. It is not an error, but players will never stand there. Join it to the rest of the level, or block it off on purpose."));
             }
         }
         if (r.seams.isEmpty() && r.missing.isEmpty() && r.notes.isEmpty())
-            list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Every step can be walked", "No floor heights that do not meet, and no holes beside walkable floor."));
-        status.say(r.seams.isEmpty() && r.missing.isEmpty() && r.notes.isEmpty() ? "The walkable area is continuous." : "Click a place to go there; the overlay shows them all.",
+            list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Every Step Can Be Walked", "There are no floor heights that do not meet, and no holes beside walkable floor."));
+        status.say(r.seams.isEmpty() && r.missing.isEmpty() && r.notes.isEmpty() ? "The walkable area is continuous." : "Click a place to go there. The overlay shows all of them.",
             r.seams.isEmpty() && r.missing.isEmpty() && r.notes.isEmpty() ? Ui.Tone.OK : null);
         list.revalidate();
         list.repaint();
@@ -291,23 +291,23 @@ final class WalkTool extends PanelTool {
             if (p[0] == p[2] || p[1] == p[3]) diagonalOnly = false;
         }
         List<java.awt.Component> chips = new ArrayList<>();
-        for (Float h : hs.keySet()) chips.add(Ui.chip("height " + num(h), Ui.Tone.NEUTRAL));
-        chips.add(Ui.chip("step " + num(step), Ui.Tone.ERROR));
-        if (diagonalOnly) chips.add(Ui.chip("corners only", Ui.Tone.WARNING));
+        for (Float h : hs.keySet()) chips.add(Ui.chip("Height " + num(h), Ui.Tone.NEUTRAL));
+        chips.add(Ui.chip("Step " + num(step), Ui.Tone.ERROR));
+        if (diagonalOnly) chips.add(Ui.chip("Corners only", Ui.Tone.WARNING));
         int[] b = bounds(cells);
         String where = "near (" + b[0] + ", " + b[1] + ")";
         List<JComponent> lines = new ArrayList<>();
         lines.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
-        lines.add(Ui.wrap(diagonalOnly ? "The floors only touch at a corner, but the game still counts it. A ramp, the same height, or a blocking tile at the corner fixes it."
+        lines.add(Ui.wrap(diagonalOnly ? "The floors only touch at a corner, but the game still counts it. A ramp, matching heights, or a blocking tile at the corner fixes it."
             : "Put a ramp between them, make them the same height, or put a wall or blocking tile between them.", Ui.Role.SMALL, 240));
         return Ui.item(Ui.Glyph.ERROR, Ui.Tone.ERROR, pairs.size() + (pairs.size() == 1 ? " step " : " steps ") + where, lines.toArray(new JComponent[0]),
-            Ui.icon(Ui.Glyph.GO, () -> go(b), "Move the camera there; the cells are outlined"));
+            Ui.icon(Ui.Glyph.GO, () -> go(b), "Move the camera there. The cells are outlined."));
     }
 
     private JComponent placeCard(List<Coord> cells, Ui.Glyph glyph, Ui.Tone tone, String title, String detail) {
         int[] b = bounds(cells);
         return Ui.item(glyph, tone, title + " near (" + b[0] + ", " + b[1] + ")", new JComponent[] {Ui.wrap(detail, Ui.Role.SMALL, 240)},
-            Ui.icon(Ui.Glyph.GO, () -> go(b), "Move the camera there; the cells are outlined"));
+            Ui.icon(Ui.Glyph.GO, () -> go(b), "Move the camera there. The cells are outlined."));
     }
 
     /** {min x, min y, max x, max y} of the cells. */

@@ -42,9 +42,9 @@ final class FindTool extends PanelTool {
     private final Timer worker = new Timer(1, ev -> work());
 
     FindTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Find", "Find: search the scene by name, tag, signal or place; go to the results or select them", Colors.FIND,
-            "Type one or more words and press Enter. The list shows every thing that matches <b>all</b> of the words in its kind, configuration, tags, signals, layer or place (for example \"door 12\"). "
-+ "Pick a result to outline it in <font color='" + Colors.css(Colors.FIND) + "'><b>aqua</b></font>. <b>Go</b> moves the camera there (or double click). <b>Select</b> selects it, and <b>Select all</b> selects every result.");
+        super(editor, host, "Find", "Find: Search the scene by name, tag, signal, or place, then go to the results or select them.", Colors.FIND,
+            "Type one or more words and press Enter. The list shows every thing that matches <b>all</b> of the words in its kind, configuration, tags, signals, layer or place (for example, \"door 12\"). "
++ "Choose a result to outline it in <font color='" + Colors.css(Colors.FIND) + "'><b>aqua</b></font>. <b>Go</b> moves the camera there (or double-click it). <b>Select</b> selects it, and <b>Select All</b> selects every result.");
         list.setCellRenderer(new HitRenderer());
         list.setFixedCellHeight(40);
         list.setOpaque(false);
@@ -62,10 +62,10 @@ final class FindTool extends PanelTool {
         JPanel search = Ui.clear(new JPanel(new BorderLayout(6, 0)));
         search.add(new JLabel(Ui.Glyph.SEARCH.icon(14, Ui.Tone.NEUTRAL)), BorderLayout.WEST);
         search.add(query, BorderLayout.CENTER);
-        search.add(Ui.primary("Find", Ui.Glyph.SEARCH, this::start, "Look for the words in the scene"), BorderLayout.EAST);
+        search.add(Ui.primary("Find", Ui.Glyph.SEARCH, this::start, "Look for the words in the scene."), BorderLayout.EAST);
         search.setAlignmentX(LEFT_ALIGNMENT);
         search.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, search.getPreferredSize().height));
-        query.setToolTipText("Words of a name, a tag, a signal, a layer, or a place such as 12, 40");
+        query.setToolTipText("Words from a name, a tag, a signal, a layer, or a place (such as 12, 40).");
         north.add(search);
         for (int i = 0; i < KINDS.length; i++) {
             final int k = i;
@@ -88,9 +88,9 @@ final class FindTool extends PanelTool {
         scroll.setViewportView(list);
         scroll.setPreferredSize(new java.awt.Dimension(340, 200));
         JPanel south = Ui.stack(4);
-        south.add(Ui.flow(Ui.button("Go", Ui.Glyph.GO, this::go, "Move the camera to the chosen result (or double click it)"),
-            Ui.button("Select", Ui.Glyph.SELECT, () -> select(chosen()), "Select the chosen results in the editor"),
-            Ui.button("Select all", Ui.Glyph.SELECT, () -> select(all()), "Select every result in the editor")));
+        south.add(Ui.flow(Ui.button("Go", Ui.Glyph.GO, this::go, "Move the camera to the chosen result (or double-click it)."),
+            Ui.button("Select", Ui.Glyph.SELECT, () -> select(chosen()), "Select the chosen results in the editor."),
+            Ui.button("Select All", Ui.Glyph.SELECT, () -> select(all()), "Select every result in the editor.")));
         south.add(status);
         add(north, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
@@ -205,7 +205,7 @@ final class FindTool extends PanelTool {
         worker.stop();
         model.clear();
         search = new SceneTools.Search(scene, cfg(), query.getText(), KEYS[kindIndex], cache);
-        status.say("Looking ...", null);
+        status.say("Searching...", null);
         worker.start();
     }
 
@@ -226,12 +226,12 @@ final class FindTool extends PanelTool {
             return;
         }
         if (!done) {
-            status.say("Looking ... " + (100L * s.done() / Math.max(1, s.total())) + "%  (" + s.hits.size() + " so far)", null);
+            status.say("Searching... " + (100L * s.done() / Math.max(1, s.total())) + "% (" + s.hits.size() + " found so far)", null);
             return;
         }
         worker.stop();
         model.addAll(s.hits); // in one go: a large list is one event, not thousands
-        status.say(s.hits.isEmpty() ? "Nothing found." : s.hits.size() + (s.hits.size() == 1 ? " result" : " results"), s.hits.isEmpty() ? Ui.Tone.WARNING : Ui.Tone.OK);
+        status.say(s.hits.isEmpty() ? "Nothing was found." : s.hits.size() + (s.hits.size() == 1 ? " result." : " results."), s.hits.isEmpty() ? Ui.Tone.WARNING : Ui.Tone.OK);
         if (!s.hits.isEmpty()) list.setSelectedIndex(0);
     }
 }

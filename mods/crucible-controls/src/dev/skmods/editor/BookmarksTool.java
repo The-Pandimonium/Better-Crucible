@@ -32,13 +32,13 @@ final class BookmarksTool extends PanelTool {
             return Ui.panel(); // follows dark mode
         }
     };
-    private final JLabel camera = Ui.text("camera: ...", Ui.Role.SMALL);
+    private final JLabel camera = Ui.text("Camera: ...", Ui.Role.SMALL);
     private final Ui.Status status = new Ui.Status();
     private String lastShown = "";
 
     BookmarksTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Marks", "Marks: camera bookmarks, saved in the scene's notes", Colors.NONE,
-            "Saves camera positions. The card at the top shows where the camera is now. <b>Add</b> saves it under a name, <b>Go</b> (or a double click) returns to it, "
+        super(editor, host, "Marks", "Marks: Camera bookmarks, saved in the scene's notes.", Colors.NONE,
+            "Saves camera positions. The card at the top shows where the camera is now. <b>Add</b> saves it under a name, <b>Go</b> (or a double-click) returns to it, "
 + "and <b>Update</b> replaces the chosen mark with the current position. Marks are stored in the scene's notes (hidden in the Notes tool), so save the scene to keep them.");
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new MarkRenderer());
@@ -51,18 +51,18 @@ final class BookmarksTool extends PanelTool {
         });
         JPanel north = Ui.stack(6);
         north.add(Ui.header(Ui.Glyph.PIN, Ui.Tone.PINK.color(), "Marks", "Camera bookmarks, kept in the scene's notes.",
-            Ui.primary("Add", Ui.Glyph.PLUS, this::add, "Keep the camera as it is, under a name")));
+            Ui.primary("Add", Ui.Glyph.PLUS, this::add, "Save the camera's current view under a name.")));
         Ui.Card now = Ui.card(Ui.Tone.NEUTRAL.color());
         JPanel nowText = Ui.stack(1);
-        nowText.add(Ui.text("Camera now", Ui.Role.HEADING));
+        nowText.add(Ui.text("Camera Now", Ui.Role.HEADING));
         nowText.add(camera);
         now.add(new JLabel(Ui.Glyph.EYE.icon(16, Ui.Tone.NEUTRAL)), BorderLayout.WEST);
         now.add(nowText, BorderLayout.CENTER);
         north.add(now);
-        north.add(Ui.flow(Ui.button("Go", Ui.Glyph.GO, this::go, "Bring the camera back to the chosen mark (or double click it)"),
-            Ui.button("Update", Ui.Glyph.REFRESH, this::update, "Put the camera's present place in the chosen mark"),
-            Ui.icon(Ui.Glyph.EDIT, this::rename, "Rename the chosen mark"),
-            Ui.icon(Ui.Glyph.TRASH, this::delete, "Forget the chosen mark")));
+        north.add(Ui.flow(Ui.button("Go", Ui.Glyph.GO, this::go, "Return the camera to the chosen mark (or double-click it)."),
+            Ui.button("Update", Ui.Glyph.REFRESH, this::update, "Save the camera's current position in the chosen mark."),
+            Ui.icon(Ui.Glyph.EDIT, this::rename, "Rename the chosen mark."),
+            Ui.icon(Ui.Glyph.TRASH, this::delete, "Delete the chosen mark.")));
         JScrollPane scroll = new JScrollPane();
         scroll.setViewport(new javax.swing.JViewport() {
             @Override
@@ -71,7 +71,7 @@ final class BookmarksTool extends PanelTool {
             }
         });
         JPanel inside = new Ui.Tracking();
-        JComponent none = Ui.empty(Ui.Glyph.PIN, Ui.Tone.NEUTRAL, "No marks yet", "Move the camera where you want, then press Add.");
+        JComponent none = Ui.empty(Ui.Glyph.PIN, Ui.Tone.NEUTRAL, "No Marks Yet", "Move the camera where you want it, then press Add.");
         inside.add(none, BorderLayout.NORTH);
         inside.add(list, BorderLayout.CENTER);
         model.addListDataListener(new javax.swing.event.ListDataListener() {
@@ -120,7 +120,7 @@ final class BookmarksTool extends PanelTool {
             chosen = sel;
             title.setText(m.name);
             float[] s = m.state;
-            detail.setText(s == null || s.length < 6 ? "" : String.format(Locale.ROOT, "looks at (%.1f, %.1f)  \u00b7  height %.1f  \u00b7  distance %.1f", s[0], s[1], s[2], s[5]));
+            detail.setText(s == null || s.length < 6 ? "" : String.format(Locale.ROOT, "Looks at (%.1f, %.1f)  \u00b7  height %.1f  \u00b7  distance %.1f", s[0], s[1], s[2], s[5]));
             return this;
         }
 
@@ -152,7 +152,7 @@ final class BookmarksTool extends PanelTool {
     @Override
     public void tick(float elapsed) {
         float[] s = host.cameraState();
-        String text = s == null ? "camera: not available" : format(s);
+        String text = s == null ? "The camera position is not available." : format(s);
         if (!text.equals(lastShown)) {
             lastShown = text;
             SwingUtilities.invokeLater(() -> camera.setText(text));
@@ -160,7 +160,7 @@ final class BookmarksTool extends PanelTool {
     }
 
     private static String format(float[] s) {
-        return String.format(Locale.ROOT, "looks at (%.1f, %.1f, %.1f)  \u00b7  angle %.0f° / %.0f°  \u00b7  distance %.1f", s[0], s[1], s[2], Math.toDegrees(s[3]), Math.toDegrees(s[4]), s[5]);
+        return String.format(Locale.ROOT, "Looks at (%.1f, %.1f, %.1f)  \u00b7  angle %.0f° / %.0f°  \u00b7  distance %.1f", s[0], s[1], s[2], Math.toDegrees(s[3]), Math.toDegrees(s[4]), s[5]);
     }
 
     /** Reads the marks out of the scene's notes (and the file an earlier version kept them in, once). */
@@ -206,7 +206,7 @@ final class BookmarksTool extends PanelTool {
         List<MarksNotes.Mark> marks = new ArrayList<>();
         for (int i = 0; i < model.size(); i++) marks.add(model.get(i));
         host.setNotes(MarksNotes.write(host.notes(), marks));
-        status.say("Saved in the scene's notes (save the scene to keep it).", Ui.Tone.OK);
+        status.say("Saved in the scene's notes. Save the scene to keep it.", Ui.Tone.OK);
     }
 
     private void add() {
@@ -215,7 +215,7 @@ final class BookmarksTool extends PanelTool {
             status.say("The camera cannot be read.", Ui.Tone.ERROR);
             return;
         }
-        Object name = JOptionPane.showInputDialog(this, "Name of the mark:", "Add mark", JOptionPane.QUESTION_MESSAGE, null, null, "Mark " + (model.size() + 1));
+        Object name = JOptionPane.showInputDialog(this, "Name of the mark:", "Add Mark", JOptionPane.QUESTION_MESSAGE, null, null, "Mark " + (model.size() + 1));
         if (name == null || name.toString().isBlank()) return;
         MarksNotes.Mark m = new MarksNotes.Mark();
         m.name = name.toString().trim();
@@ -242,7 +242,7 @@ final class BookmarksTool extends PanelTool {
     private void rename() {
         MarksNotes.Mark m = list.getSelectedValue();
         if (m == null) return;
-        Object name = JOptionPane.showInputDialog(this, "New name:", "Rename mark", JOptionPane.QUESTION_MESSAGE, null, null, m.name);
+        Object name = JOptionPane.showInputDialog(this, "New name:", "Rename Mark", JOptionPane.QUESTION_MESSAGE, null, null, m.name);
         if (name == null || name.toString().isBlank()) return;
         m.name = name.toString().trim();
         list.repaint();

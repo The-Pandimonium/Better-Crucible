@@ -91,12 +91,12 @@ final class ReplaceTool extends PanelTool {
     private boolean loading;
 
     ReplaceTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Replace", "Replace: give everything that uses one configuration another one", Colors.REPLACE,
-            "<b>1.</b> Choose what to replace: pick it from the list (Shift chooses a run of them, Ctrl one more or one less), click it in the scene, or use the selection (all it uses). "
+        super(editor, host, "Replace", "Replace: Give everything that uses one configuration a different one.", Colors.REPLACE,
+            "<b>1.</b> Choose what to replace: pick it from the list (Shift selects a range, and Ctrl adds or removes one), click it in the scene, or use the selection (everything it uses). "
 + "<b>2.</b> Choose the replacement in the same configuration tree that the Place and Tiles tools use (it always shows the kind of thing chosen in step 1: props, tiles, actors, areas and so on), or click a thing in the scene. "
 + "<b>3.</b> Choose where: everywhere, or only in the selection. The things that would change are outlined in <font color='" + Colors.css(Colors.REPLACE) + "'><b>coral</b></font>, with a count. "
 + "<b>Replace</b> applies the change and Undo reverses it. Positions and rotations stay the same. "
-+ "To <b>delete</b> instead, choose only what to replace (step 1) and press <b>Delete all</b>: every thing that uses it is removed (everywhere, or only in the selection), and Undo brings them back.");
++ "To <b>delete</b> instead, choose only what to replace (step 1) and press <b>Delete All</b>: everything that uses it is removed (everywhere, or only in the selection), and Undo brings it back.");
         fromList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION); // Shift chooses a run of them, Ctrl one more (or one less)
         fromList.addListSelectionListener(ev -> {
             if (!ev.getValueIsAdjusting() && !loading) fromChosen();
@@ -109,18 +109,18 @@ final class ReplaceTool extends PanelTool {
         everywhere.addActionListener(ev -> refreshPreview());
         inSelection.addActionListener(ev -> refreshPreview());
         keep.addActionListener(ev -> refreshPreview());
-        pickFrom = Ui.button("Click a thing", Ui.Glyph.SELECT, () -> pick(this::pickedFrom, pickFromButton()), "Click a thing in the scene: what it uses is what is replaced");
-        pickTo = Ui.button("Click a thing", Ui.Glyph.SELECT, () -> pick(this::pickedTo, pickToButton()), "Click a thing in the scene: what it uses is what it is replaced with");
-        replaceButton = Ui.primary("Replace", Ui.Glyph.SWAP, this::replace, "Make the replacement (it can be undone)");
+        pickFrom = Ui.button("Pick in Scene", Ui.Glyph.SELECT, () -> pick(this::pickedFrom, pickFromButton()), "Click a thing in the scene. What it uses is what gets replaced.");
+        pickTo = Ui.button("Pick in Scene", Ui.Glyph.SELECT, () -> pick(this::pickedTo, pickToButton()), "Click a thing in the scene. What it uses is what the others are replaced with.");
+        replaceButton = Ui.primary("Replace", Ui.Glyph.SWAP, this::replace, "Make the replacement. It can be undone.");
         replaceButton.setEnabled(false);
-        deleteButton = Ui.button("Delete all", Ui.Glyph.TRASH, this::deleteThem, "Delete everything chosen in step 1 from the scene (or from the selection) instead of replacing it. Undo brings it back").danger();
+        deleteButton = Ui.button("Delete All", Ui.Glyph.TRASH, this::deleteThem, "Delete everything chosen in step 1 from the scene (or from the selection) instead of replacing it. Undo brings it back.").danger();
         deleteButton.setEnabled(false);
 
         JPanel body = Ui.stack(8);
         body.add(Ui.header(Ui.Glyph.SWAP, Ui.Tone.ACCENT.color(), "Replace", "Swap what things use, everywhere or in the selection.",
-            Ui.icon(Ui.Glyph.EYE, () -> refreshPreview(), "Show what changes: outline the things that would change"),
-            Ui.icon(Ui.Glyph.REFRESH, this::load, "Read what the scene uses again")));
-        body.add(step(1, "Replace this", fromFilter, fromList, 110, pickFrom, Ui.button("Use the selection", Ui.Glyph.SELECT, this::useSelection, "Replace what the selected thing uses: every thing in the scene that uses it, unless step 3 says only in the selection")));
+            Ui.icon(Ui.Glyph.EYE, () -> refreshPreview(), "Outline the things that would change."),
+            Ui.icon(Ui.Glyph.REFRESH, this::load, "Read what the scene uses again.")));
+        body.add(step(1, "Replace This", fromFilter, fromList, 110, pickFrom, Ui.button("Use the Selection", Ui.Glyph.SELECT, this::useSelection, "Replace what the selected thing uses: everything in the scene that uses it, unless step 3 limits it to the selection.")));
         body.add(toStep());
         JPanel where = Ui.stack(2);
         where.add(everywhere);
@@ -203,7 +203,7 @@ final class ReplaceTool extends PanelTool {
         toHost.setOpaque(false);
         toHost.setPreferredSize(new java.awt.Dimension(320, 240));
         p.add(toHost, BorderLayout.CENTER);
-        return stepCard(2, "With this", p);
+        return stepCard(2, "With This", p);
     }
 
     private void showHint(String html) {
@@ -259,7 +259,7 @@ final class ReplaceTool extends PanelTool {
             JPanel p = Ui.clear(new JPanel(new BorderLayout(0, 4)));
             JPanel top = Ui.clear(new JPanel(new BorderLayout(6, 0)));
             top.add(new JLabel(Ui.Glyph.FILTER.icon(14, Ui.Tone.NEUTRAL)), BorderLayout.WEST);
-            filter.setToolTipText("Show only what has this in its name");
+            filter.setToolTipText("Show only what has this text in its name.");
             top.add(filter, BorderLayout.CENTER);
             JPanel pickers = Ui.flow(pick, extra);
             JScrollPane s = new JScrollPane(list);
@@ -302,8 +302,8 @@ final class ReplaceTool extends PanelTool {
         public void deactivate() {
             super.deactivate();
             picking = null;
-            pickFrom.setText("Click a thing");
-            pickTo.setText("Click a thing");
+            pickFrom.setText("Pick in Scene");
+            pickTo.setText("Pick in Scene");
         }
 
         // ---- choosing in the scene ----
@@ -311,14 +311,14 @@ final class ReplaceTool extends PanelTool {
         private void pick(Consumer<TudeySceneModel.Entry> then, JButton button) {
             if (picking != null) { // pressed again: cancelled
                 picking = null;
-                pickFrom.setText("Click a thing");
-                pickTo.setText("Click a thing");
+                pickFrom.setText("Pick in Scene");
+                pickTo.setText("Pick in Scene");
                 say(status, " ", false);
                 return;
             }
             picking = then;
             button.setText("Cancel");
-            say(status, "Click a thing in the scene ...", false);
+            say(status, "Click a thing in the scene...", false);
         }
 
         @Override
@@ -328,8 +328,8 @@ final class ReplaceTool extends PanelTool {
             if (thing == null || !WireModel.hasConfig(thing)) return;
             Consumer<TudeySceneModel.Entry> c = picking;
             picking = null;
-            pickFrom.setText("Click a thing");
-            pickTo.setText("Click a thing");
+            pickFrom.setText("Pick in Scene");
+            pickTo.setText("Pick in Scene");
             c.accept(thing);
         }
 
@@ -344,7 +344,7 @@ final class ReplaceTool extends PanelTool {
                 return;
             }
             if (oneType(from) == null) {
-                say(status, "What is chosen in step 1 is of different kinds: choose things of one kind to replace them.", true);
+                say(status, "What is chosen in step 1 is of different kinds. Choose things of one kind to replace them.", true);
                 return;
             }
             if (!sameType(from.get(0).sample, thing)) {
@@ -517,7 +517,7 @@ final class ReplaceTool extends PanelTool {
             Class<?> type = from.isEmpty() ? null : oneType(from);
             if (from.size() > 1 && type == null) {
                 rebuildTo(null);
-                showHint("What is chosen is of different kinds (" + kinds(from) + "):<br>choose things of one kind to replace them,<br>or press Delete all to remove them all.");
+                showHint("What is chosen is of different kinds (" + kinds(from) + "):<br>choose things of one kind to replace them,<br>or press Delete All to remove them all.");
             } else if (type == null || type != treeType || toTree == null) rebuildTo(from.isEmpty() ? null : from.get(0)); // one more of the same kind: the tree and what it has chosen stay
             treeType = toTree == null ? null : type;
             refreshPreview();
@@ -562,14 +562,14 @@ final class ReplaceTool extends PanelTool {
             replaceButton.setEnabled(false);
             deleteButton.setEnabled(false);
             if (from.isEmpty()) {
-                say(preview, "Choose what to replace (step 1); Shift or Ctrl chooses more.", false);
+                say(preview, "Choose what to replace (step 1). Shift or Ctrl selects more.", false);
                 mark(new ArrayList<>(), 1f);
                 return;
             }
             List<TudeySceneModel.Entry> all = users(from, null);
             deleteButton.setEnabled(!all.isEmpty());
             if (!one) {
-                say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". They are of different kinds: press Delete all to remove "
+                say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". They are of different kinds. Press Delete All to remove "
                     + (all.size() == 1 ? "it" : "them") + ", or choose things of one kind to replace them.", false);
                 mark(all, 120f);
                 return;
@@ -577,11 +577,11 @@ final class ReplaceTool extends PanelTool {
             List<TudeySceneModel.Entry> users = to == null ? all : users(from, to);
             if (to == null) {
                 say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". Choose what to put there (step 2)"
-                    + (all.isEmpty() ? "." : ", or press Delete all to remove " + (all.size() == 1 ? "it" : "them") + "."), false);
+                    + (all.isEmpty() ? "." : ", or press Delete All to remove " + (all.size() == 1 ? "it" : "them") + "."), false);
             } else if (users.isEmpty()) {
                 say(preview, inSelection.isSelected() ? "Nothing in the selection uses " + names(from) + "." : "Nothing uses it.", true);
             } else {
-                say(preview, users.size() + " " + noun(from, users.size()) + " will change from  " + names(from) + "  to  " + to + ".", false);
+                say(preview, users.size() + " " + noun(from, users.size()) + " will change from " + names(from) + " to " + to + ".", false);
                 replaceButton.setEnabled(true);
             }
             mark(users, 120f);
@@ -596,14 +596,14 @@ final class ReplaceTool extends PanelTool {
             if (count == 0) return;
             String what = noun(from, count);
             if (count > 25 && JOptionPane.showConfirmDialog(this, "Delete " + count + " " + what + " that use\n" + names(from) + "\n"
-                    + (inSelection.isSelected() ? "in the selection" : "from the whole scene") + "?\n(Undo brings them back.)", "Delete all", JOptionPane.OK_CANCEL_OPTION,
+                    + (inSelection.isSelected() ? "in the selection" : "from the whole scene") + "?\n(Undo brings them back.)", "Delete All", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
             try {
                 WireModel.Change c = new WireModel.Change();
                 for (Item it : from) WireModel.merge(c, SceneTools.remove(scene(), it.used.kind, it.used.name, only));
                 if (!c.isEmpty()) host.apply(c);
                 int n = c.removed.size();
-                say(status, n == 0 ? "Nothing to delete." : "deleted " + n + " " + what + " that used " + names(from) + " (Undo takes it back)", c.isEmpty());
+                say(status, n == 0 ? "Nothing to delete." : "Deleted " + n + " " + what + " that used " + names(from) + ". Undo brings them back.", c.isEmpty());
             } catch (RuntimeException ex) {
                 say(status, "Could not delete: " + ex, true);
                 ex.printStackTrace();
@@ -618,7 +618,7 @@ final class ReplaceTool extends PanelTool {
             Set<Object> only = scopeKeys();
             int count = users(from, to).size();
             if (count == 0) return;
-            if (count > 500 && JOptionPane.showConfirmDialog(this, "Replace " + names(from) + "\nby " + to + "\nin " + count + " things?", "Replace", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            if (count > 500 && JOptionPane.showConfirmDialog(this, "Replace " + names(from) + "\nwith " + to + "\nin " + count + " things?", "Replace", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
             try {
                 WireModel.Change c = new WireModel.Change();
                 int n = 0;
@@ -634,7 +634,7 @@ final class ReplaceTool extends PanelTool {
                     WireModel.merge(c, one);
                 }
                 if (!c.isEmpty()) host.apply(c);
-                say(status, c.isEmpty() ? "Nothing to replace." : "replaced " + names(from) + " by " + to + " in " + n + " thing" + (n == 1 ? "" : "s") + " (Undo takes it back)", c.isEmpty());
+                say(status, c.isEmpty() ? "Nothing to replace." : "Replaced " + names(from) + " with " + to + " in " + n + " thing" + (n == 1 ? "" : "s") + ". Undo takes it back.", c.isEmpty());
             } catch (RuntimeException ex) {
                 say(status, "Could not replace: " + ex, true);
                 ex.printStackTrace();

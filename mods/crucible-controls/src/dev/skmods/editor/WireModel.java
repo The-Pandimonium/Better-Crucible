@@ -1515,6 +1515,54 @@ final class WireModel {
         return change;
     }
 
+    /**
+     * A rule for a thing that holds no rules itself, threaded through a new logic marker beside it (one change, one undo):
+     * <ul><li>with a slot: the thing sends {@code signal} from that slot to the marker, whose rule ({@code rule}, a handler for that signal) does the rest;</li>
+     * <li>without one: the marker's rule acts on the thing (its action sends to the thing's tag, which the thing is given here when it has none).</li></ul>
+     */
+    static Change ruleMarker(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near, HandlerConfig rule, Slot from, String signal) {
+        float[] b = bounds(near, cfg);
+        int step = elevationOf(scene, near, cfg, 0);
+        Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
+        TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
+        args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        if (from != null) {
+            List<Hop> hops = from.hops(scene, cfg);
+            hops.add(new Hop(signal, change.tag));
+            from.set(scene, cfg, hops, change);
+            change.notes.add(describe(near, cfg) + " sends \u201c" + signal + "\u201d to it");
+        } else {
+            String tag = tagOf(near, cfg);
+            if (tag == null) {
+                tag = plannedTag(scene, cfg, near);
+                Control ctl = tagControl(near, cfg);
+                if (ctl != null) {
+                    ctl.write(copyIn(change, near), tag);
+                    change.notes.add("gave " + describe(near, cfg) + " the tag " + tag);
+                }
+            }
+        }
+        return change;
+    }
+
+    /** The tag a thing answers to, or the one it would be given (a new one, used by nothing). */
+    static String plannedTag(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry e) {
+        String cur = tagOf(e, cfg);
+        if (cur != null) return cur;
+        Set<String> used = tagsInUse(scene, cfg, null);
+        String base = "_" + nameWord(e) + "-" + keyWord(e);
+        String t = base;
+        for (int i = 2; used.contains(t); i++) t = base + "-" + i;
+        return t;
+    }
+
+    /** An action that sends one signal to the things with a tag. */
+    static ActionConfig sendTo(String signal, String tag) {
+        List<Hop> hops = new ArrayList<>();
+        hops.add(new Hop(signal, tag));
+        return build(new ArrayList<>(), hops);
+    }
+
     // ---- making and sweeping markers ----
 
     private static String slug(String s) {

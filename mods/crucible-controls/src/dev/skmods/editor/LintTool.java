@@ -23,13 +23,13 @@ final class LintTool extends PanelTool {
     private boolean checked;
 
     LintTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
-        super(editor, host, "Lint", "Lint: more checks than the editor's validation (signals that lead nowhere, stacked props, empty shapes ...)", Colors.LINT,
-            "Finds problems that the Errors tool misses: signals sent to a tag nothing has, things waiting for a signal nothing sends, identical props at one place, empty areas or paths, "
+        super(editor, host, "Lint", "Lint: More checks than the editor's validation, such as signals that lead nowhere, stacked props, and empty shapes.", Colors.LINT,
+            "It finds problems that the Errors tool misses: signals sent to a tag that nothing has, things waiting for a signal that nothing sends, identical props in one place, empty areas or paths, "
 + "missing configurations, and props with no floor tile beneath them. Signals the game sends itself (such as capture:0) and props the game does not draw (such as markers and triggers) are ignored. "
 + "<b>Go</b> moves the camera to the item, <b>Select</b> selects it, and <b>Show</b> outlines it in <font color='" + Colors.css(Colors.LINT) + "'><b>amber</b></font>.");
         JPanel north = Ui.stack(4);
         north.add(Ui.header(Ui.Glyph.FLAG, Ui.of(Colors.LINT), "Lint", "Problems the game's own check does not look for.",
-            Ui.primary("Check again", Ui.Glyph.REFRESH, this::check, "Read the whole scene again and list what looks wrong")));
+            Ui.primary("Check Again", Ui.Glyph.REFRESH, this::check, "Read the whole scene again and list what looks wrong.")));
         north.add(Ui.flow(errors, warnings, notes));
         add(north, BorderLayout.NORTH);
         add(scrolling(list, 340, 210), BorderLayout.CENTER);
@@ -82,9 +82,9 @@ final class LintTool extends PanelTool {
             shown++;
             list.add(card(i));
         }
-        if (!checked) list.add(Ui.empty(Ui.Glyph.FLAG, Ui.Tone.NEUTRAL, "Not checked yet", "Press Check again."));
-        else if (issues.isEmpty()) list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to fix", "Lint found no problems in this scene."));
-        else if (shown == 0) list.add(Ui.empty(Ui.Glyph.FILTER, Ui.Tone.NEUTRAL, "All hidden", "Turn a filter above back on to see its problems."));
+        if (!checked) list.add(Ui.empty(Ui.Glyph.FLAG, Ui.Tone.NEUTRAL, "Not Checked Yet", "Press Check Again."));
+        else if (issues.isEmpty()) list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to Fix", "Lint found no problems in this scene."));
+        else if (shown == 0) list.add(Ui.empty(Ui.Glyph.FILTER, Ui.Tone.NEUTRAL, "All Hidden", "Turn a filter above back on to see its problems."));
         if (!checked) status.say(" ", null);
         else if (issues.isEmpty()) status.say("No problems found.", Ui.Tone.OK);
         else status.say(e + " error" + (e == 1 ? "" : "s") + ", " + w + " warning" + (w == 1 ? "" : "s") + ", " + n + " note" + (n == 1 ? "" : "s") + ".",
@@ -104,10 +104,10 @@ final class LintTool extends PanelTool {
         }
         if (i.related != null && i.related.size() > 1) lines.add(Ui.flow(Ui.chip(i.related.size() + " things", Ui.Tone.NEUTRAL)));
         List<JComponent> buttons = new ArrayList<>();
-        if (i.entry != null) buttons.add(Ui.icon(Ui.Glyph.GO, () -> goTo(i.entry), "Go: move the camera there and outline it"));
+        if (i.entry != null) buttons.add(Ui.icon(Ui.Glyph.GO, () -> goTo(i.entry), "Move the camera there and outline it."));
         if (i.related != null && !i.related.isEmpty()) {
-            buttons.add(Ui.icon(Ui.Glyph.SELECT, () -> select(i.related), i.related.size() > 1 ? "Select all " + i.related.size() : "Select it"));
-            if (i.related.size() > 1) buttons.add(Ui.icon(Ui.Glyph.EYE, () -> mark(i.related, 8f), "Show: outline them all in the scene"));
+            buttons.add(Ui.icon(Ui.Glyph.SELECT, () -> select(i.related), i.related.size() > 1 ? "Select all " + i.related.size() + " of them." : "Select it."));
+            if (i.related.size() > 1) buttons.add(Ui.icon(Ui.Glyph.EYE, () -> mark(i.related, 8f), "Outline them all in the scene."));
         }
         String title = i.title != null ? i.title : i.text.substring(0, 1).toUpperCase() + i.text.substring(1);
         return Ui.item(glyph(i.severity), tone(i.severity), title, lines.toArray(new JComponent[0]), buttons.toArray(new JComponent[0]));
