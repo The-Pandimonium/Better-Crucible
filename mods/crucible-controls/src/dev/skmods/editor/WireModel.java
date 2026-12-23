@@ -1521,6 +1521,20 @@ final class WireModel {
      * <li>without one: the marker's rule acts on the thing (its action sends to the thing's tag, which the thing is given here when it has none).</li></ul>
      */
     static Change ruleMarker(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near, HandlerConfig rule, Slot from, String signal) {
+        if (from != null) {
+            // the send already goes to a handling marker: the rule joins it, hearing the signal the send already sends there (the path stays as it is)
+            for (Hop d : from.sends(scene, cfg)) {
+                TudeySceneModel.Entry m = markerOf(scene, cfg, d.tag);
+                if (m == null || logicOf(m, cfg) == null) continue;
+                HandlerConfig r = (HandlerConfig) rule.clone();
+                if (r instanceof HandlerConfig.Signal) ((HandlerConfig.Signal) r).name = d.signal;
+                Change change = new Change();
+                addRuleTo(change, cfg, m, r);
+                if (r instanceof HandlerConfig.Signal) change.notes.add("it runs when " + describe(near, cfg) + " sends \u201c" + d.signal + "\u201d (" + from.title() + ")");
+                change.tag = d.tag;
+                return change;
+            }
+        }
         TudeySceneModel.Entry home = ruleHome(scene, cfg, near);
         if (home != null) {
             // the thing already has a handling marker: the rule joins its rules there, rather than a second marker beside the first
@@ -1622,6 +1636,15 @@ final class WireModel {
             }
         }
         return best;
+    }
+
+    /** The signal a rule made for a send hears: the one the send already sends to a handling marker, or one named after the send. */
+    static String ruleSignal(TudeySceneModel scene, ConfigManager cfg, Slot slot, String named) {
+        for (Hop d : slot.sends(scene, cfg)) {
+            TudeySceneModel.Entry m = markerOf(scene, cfg, d.tag);
+            if (m != null && logicOf(m, cfg) != null) return d.signal;
+        }
+        return named;
     }
 
     /** Adds a rule at the end of a handling marker's rules, in a change. */

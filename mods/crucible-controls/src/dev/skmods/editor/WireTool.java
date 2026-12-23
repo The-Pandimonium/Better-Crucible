@@ -253,6 +253,7 @@ public final class WireTool extends EditorTool {
     private void rebuild() {
         rows.removeAll();
         rulesShown = 0;
+        sendRulesShown = 0;
         linkRowsShown = 0;
         TudeySceneModel.Entry src = current();
         ConfigManager cfg = _editor.getConfigManager();
@@ -332,6 +333,7 @@ public final class WireTool extends EditorTool {
             body.add(linkRow(src, slot, l, scene, cfg));
             if (l.via != null) relayed = true;
         }
+        sendRules(body, slot, relayed, scene, cfg);
         if (slot.editable()) {
             List<java.awt.Component> acts = new ArrayList<>();
             acts.add(Ui.button("Manual Connect", Ui.Glyph.PLUS, () -> connect(slot, null, null), "Choose one or more things to wire this to from a list."));
@@ -347,6 +349,60 @@ public final class WireTool extends EditorTool {
         }
         card.add(body, BorderLayout.CENTER);
         return card;
+    }
+
+    /** How many rules the sends show (for the checks). */
+    private int sendRulesShown;
+
+    int sendRules() {
+        return sendRulesShown;
+    }
+
+    /**
+     * The rules that run when a send fires: those of the handling marker it sends to that hear its signal (Add Rule on the send puts them there),
+     * each in words with Go, Change and Remove. A path through a marker that only relays signals is shown as its connections above, not again here.
+     */
+    private void sendRules(JPanel body, WireModel.Slot slot, boolean relayed, TudeySceneModel scene, ConfigManager cfg) {
+        for (WireModel.Hop d : slot.sends(scene, cfg)) {
+            final TudeySceneModel.Entry m = WireModel.markerOf(scene, cfg, d.tag);
+            final HandlerConfig[] all = m == null ? null : WireModel.logicOf(m, cfg);
+            if (all == null) continue;
+            boolean skipped = !relayed;
+            for (int i = 0; i < all.length; i++) {
+                if (!(all[i] instanceof HandlerConfig.Signal) || !d.signal.equals(((HandlerConfig.Signal) all[i]).name)) continue;
+                if (!skipped) {
+                    skipped = true; // the relay's own rule: its connections are the rows above
+                    continue;
+                }
+                final int at = i;
+                JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
+                JPanel left = Ui.stack(2);
+                Ui.Text head = Ui.wrap("Rule in " + WireModel.describe(m, cfg), Ui.Role.SMALL, 220);
+                head.setIcon(Ui.Glyph.BOLT.icon(11, Ui.Tone.ACCENT));
+                left.add(head);
+                List<Logic.Line> lines = Logic.does(Logic.action(all[i]));
+                int shown = 0;
+                for (Logic.Line l : lines) {
+                    if (++shown > 6) {
+                        left.add(Ui.text("...and " + (lines.size() - 6) + " more steps.", Ui.Role.MUTED));
+                        break;
+                    }
+                    left.add(line(l.depth, l.kind, l.text));
+                }
+                row.add(left, BorderLayout.CENTER);
+                row.add(Ui.actions(
+                    Ui.icon(Ui.Glyph.GO, () -> showTarget(m, cfg, 5f), "Move the camera to the marker that holds this rule."),
+                    Ui.icon(Ui.Glyph.EDIT, () -> editRule(m, scene, cfg, all, at, false), "Change this rule."),
+                    Ui.icon(Ui.Glyph.TRASH, () -> {
+                        List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
+                        next.remove(at);
+                        done(WireModel.setHandlers(scene, cfg, m, next.toArray(new HandlerConfig[0]), "removed a rule"));
+                    }, "Remove this rule.").danger()), BorderLayout.EAST);
+                row.setAlignmentX(LEFT_ALIGNMENT);
+                body.add(row);
+                sendRulesShown++;
+            }
+        }
     }
 
     /** One connection: the signal, where it goes (with the tag), its timer and the marker it passes through, and buttons for it. */
@@ -811,6 +867,7 @@ public final class WireTool extends EditorTool {
             javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
             // the rule starts empty, as a handling marker's does; "When it sends ..." wires this send to the new marker, so the rule runs when it fires
             ruleKinds(m::add, scene, cfg, h -> {
+                if (h instanceof HandlerConfig.Signal) ((HandlerConfig.Signal) h).name = WireModel.ruleSignal(scene, cfg, slot, ((HandlerConfig.Signal) h).name);
                 if (!ruleWindow(h, true)) return;
                 if (h instanceof HandlerConfig.Signal) done(WireModel.ruleMarker(scene, cfg, src, h, slot, ((HandlerConfig.Signal) h).name));
                 else done(WireModel.ruleBeside(scene, cfg, src, h));
