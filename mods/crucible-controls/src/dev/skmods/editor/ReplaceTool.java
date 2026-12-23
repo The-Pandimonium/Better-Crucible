@@ -392,8 +392,9 @@ final class ReplaceTool extends PanelTool {
         @Override
         public void sceneChanged(TudeySceneModel scene) {
             super.sceneChanged(scene);
-            // another scene (a tab switched to, a level opened or made): what it uses, at once (what was chosen stays chosen where this one uses it too)
-            SwingUtilities.invokeLater(this::load);
+            // another scene (a tab switched to, a level opened or made): what it uses, at once (what was chosen stays chosen where this one uses it too);
+            // only while the tool is shown (choosing it reads the lists anyway): reading them takes a moment in a large scene
+            if (isShowing()) SwingUtilities.invokeLater(this::load);
         }
 
         /** The scene the lists are of, and what was chosen in each other scene (each tab keeps its own). */

@@ -428,9 +428,42 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         showLayers(_activeTool);
     }
 
+    /**
+     * The tools told of a scene only when they are chosen. Every tool is told of the scene shown (a tab switched to, a level opened), and the
+     * Globals tool rebuilds its panel and the Place, Tiles, Ground, Wall and Areas tools their configuration trees: most of the time a switch
+     * took. The one chosen is told at once, the others when they are chosen (they are not shown before).
+     */
+    private final java.util.Set<EditorTool> behind = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    private static boolean heavy(EditorTool t) {
+        return t instanceof com.threerings.tudey.tools.ConfigTool || t instanceof com.threerings.tudey.tools.GlobalEditor;
+    }
+
+    @Override
+    protected void setScene(com.threerings.tudey.data.TudeySceneModel scene) {
+        java.util.Map<String, EditorTool> held = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, EditorTool> en : _tools.entrySet()) if (en.getValue() != _activeTool && heavy(en.getValue())) held.put(en.getKey(), en.getValue());
+        for (String k : held.keySet()) _tools.remove(k);
+        try {
+            super.setScene(scene);
+        } finally {
+            _tools.putAll(held);
+        }
+        behind.addAll(held.values());
+        behind.remove(_activeTool);
+    }
+
+    /** A tool that was not told of the scene shown is told now, before it is shown. */
+    private void catchUp(EditorTool tool) {
+        if (tool == null || _scene == null || !behind.remove(tool)) return;
+        tool.sceneChanged(_scene);
+        if (tool instanceof com.threerings.tudey.tools.ConfigTool) ((com.threerings.tudey.tools.ConfigTool<?>) tool).stateChanged(null); // its new tree shows what it has chosen
+    }
+
     @Override
     protected void setActiveTool(EditorTool tool) {
         int was = keepLayer(); // a brush would put the selected layer back to the base layer
+        catchUp(tool);
         super.setActiveTool(tool);
         restoreLayerNow(was);
         showLayers(tool);
