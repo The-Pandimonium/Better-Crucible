@@ -260,17 +260,58 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (!text.equals(layerLabel.getText())) layerLabel.setText(text);
     }
 
-    /** The editor puts the selected layer back to the base layer for a brush and for every tile edit (tiles can only be on it): the choice is kept. */
+    /**
+     * The editor puts the selected layer back to the base layer for a brush and for every tile edit (tiles can only be on it): the choice is kept.
+     * Not after every edit: a change of the selected layer rebuilds the Globals tool's list (and the Re-Layer tool's), and a brush stroke makes
+     * three edits a tile, so a stroke on another layer lagged. The layer stays the base one while a stroke goes on (as it does without the mod,
+     * which also keeps its edits on one layer: one Undo) and the chosen one is put back once, when the edits have stopped for a moment.
+     */
     private int keepLayer() {
+        if (pendingLayer >= 0) return pendingLayer; // a stroke going on: the layer chosen before it
         return _layers == null ? -1 : _layers.getSelectedLayer();
     }
 
+    private int pendingLayer = -1;
+    private javax.swing.Timer layerBack;
+
     private void restoreLayer(int was) {
-        if (was >= 0 && _layers != null && _layers.getSelectedLayer() != was && was < _scene.getLayers().size() + 1) _layers.setSelectedLayer(was);
+        if (was < 0 || _layers == null) return;
+        if (_layers.getSelectedLayer() == was) {
+            pendingLayer = -1;
+            return;
+        }
+        pendingLayer = was;
+        if (layerBack == null) {
+            layerBack = new javax.swing.Timer(250, ev -> putLayerBack());
+            layerBack.setRepeats(false);
+        }
+        layerBack.restart();
+    }
+
+    /** Not later: at once (a tool chosen). */
+    private void restoreLayerNow(int was) {
+        pendingLayer = -1;
+        if (layerBack != null) layerBack.stop();
+        if (was >= 0 && _layers != null && _scene != null && _layers.getSelectedLayer() != was && was < _scene.getLayers().size() + 1) _layers.setSelectedLayer(was);
+    }
+
+    /** Whether there is a tile among them (the editor puts the base layer for those). */
+    private static boolean anyTile(Object[] things) {
+        for (Object o : things) if (o instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry || o instanceof com.threerings.tudey.util.Coord) return true;
+        return false;
+    }
+
+    /** The layer chosen before a stroke, chosen again (unless another was chosen meanwhile: the editor had put the base one). */
+    void putLayerBack() {
+        int was = pendingLayer;
+        pendingLayer = -1;
+        if (layerBack != null) layerBack.stop();
+        if (was > 0 && _layers != null && _scene != null && _layers.getSelectedLayer() == 0 && was < _scene.getLayers().size() + 1) _layers.setSelectedLayer(was);
     }
 
     @Override
     public void handleEntrys(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
+        if (pendingLayer >= 0 && entries.length > 0 && !anyTile(entries)) putLayerBack(); // no tile: it goes on the layer chosen, also right after a stroke
         int was = keepLayer();
         super.handleEntrys(entries);
         restoreLayer(was);
@@ -278,6 +319,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     @Override
     public void updateEntries(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
+        if (pendingLayer >= 0 && entries.length > 0 && !anyTile(entries)) putLayerBack();
         int was = keepLayer();
         super.updateEntries(entries);
         restoreLayer(was);
@@ -285,6 +327,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     @Override
     public void removeEntries(Object... keys) {
+        if (pendingLayer >= 0 && keys.length > 0 && !anyTile(keys)) putLayerBack();
         int was = keepLayer();
         super.removeEntries(keys);
         restoreLayer(was);
@@ -298,7 +341,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     @Override
     public void setPaint(com.threerings.opengl.gui.e.Rectangle area, com.threerings.tudey.data.TudeySceneModel.Paint paint) {
         int was = keepLayer();
-        if (_layers != null && was > 0) _layers.setSelectedLayer(0);
+        if (_layers != null && _layers.getSelectedLayer() != 0) _layers.setSelectedLayer(0);
         super.setPaint(area, paint);
         restoreLayer(was);
     }
@@ -389,7 +432,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     protected void setActiveTool(EditorTool tool) {
         int was = keepLayer(); // a brush would put the selected layer back to the base layer
         super.setActiveTool(tool);
-        restoreLayer(was);
+        restoreLayerNow(was);
         showLayers(tool);
     }
 
