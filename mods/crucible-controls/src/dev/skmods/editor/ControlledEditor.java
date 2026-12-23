@@ -290,6 +290,19 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         restoreLayer(was);
     }
 
+    /**
+     * A tile's paint (the Ground and Wall brushes set it after each tile they lay) is recorded on the base layer, as the tile is: the steps of one
+     * stroke are one Undo only while they are all on the same layer. With the chosen layer kept (above), the paint went on it, between tiles on the
+     * base layer, and every tile of a stroke took an Undo of its own.
+     */
+    @Override
+    public void setPaint(com.threerings.opengl.gui.e.Rectangle area, com.threerings.tudey.data.TudeySceneModel.Paint paint) {
+        int was = keepLayer();
+        if (_layers != null && was > 0) _layers.setSelectedLayer(0);
+        super.setPaint(area, paint);
+        restoreLayer(was);
+    }
+
     /** Dark mode's colours of the view (the grid and the background), as Knight Launcher's editors have them; null: the editor's own. */
     private float[] lightGrid, lightBack;
 
