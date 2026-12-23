@@ -197,7 +197,19 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     @Override
     public com.google.common.base.Predicate<com.threerings.tudey.data.TudeySceneModel.Entry> getLayerPredicate() {
         // what a click, a region, the Eraser and the definers may take: the selected layer, or with Ignore layers any layer that is shown
-        return ignoreLayers() ? getVisiblePredicate() : super.getLayerPredicate();
+        if (ignoreLayers()) {
+            try {
+                return getVisiblePredicate();
+            } catch (RuntimeException e) {
+                // a scene being set: the Layers section does not have its layers yet (asked by the other tools as they are given the scene); with
+                // Ignore layers on, that was an error on every frame, and a file could not be opened
+            }
+        }
+        try {
+            return super.getLayerPredicate();
+        } catch (RuntimeException e) {
+            return com.google.common.base.Predicates.alwaysTrue();
+        }
     }
 
     /** The Ignore layers box under the Layers title, and the selected layer beside the mouse position above the view. */
