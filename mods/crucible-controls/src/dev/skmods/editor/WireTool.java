@@ -793,7 +793,7 @@ public final class WireTool extends EditorTool {
                 if (!ruleWindow(h, true)) return;
                 done(WireModel.ruleMarker(scene, cfg, src, h, null, null));
             });
-            Ui.Flat add = Ui.primary("Add Rule", Ui.Glyph.PLUS, null, "Make a rule that controls it. It is kept in a new logic marker beside it, and it starts out sending \u201c" + signal + "\u201d to it.");
+            Ui.Flat add = Ui.primary("Add Rule", Ui.Glyph.PLUS, null, "Make a rule that controls it. It joins its handling marker's rules, or goes in a new logic marker beside it, and it starts out sending \u201c" + signal + "\u201d to it.");
             add.addActionListener(ev -> m.show(add, 0, add.getHeight()));
             head.add(add, BorderLayout.EAST);
         }
@@ -803,10 +803,10 @@ public final class WireTool extends EditorTool {
 
     /**
      * Add Rule for one send of a thing that holds no rules itself: the same kinds of rule a handling marker offers, each one making it do this send
-     * (its signals to its targets) when the rule's trigger happens. The rule is kept in a new logic marker beside the thing.
+     * (its signals to its targets) when the rule's trigger happens. The rule joins the handling marker the thing already uses, or a new one beside it.
      */
     private Ui.Flat addRuleFor(TudeySceneModel.Entry src, WireModel.Slot slot, TudeySceneModel scene, ConfigManager cfg) {
-        Ui.Flat add = Ui.button("Add Rule", Ui.Glyph.BOLT, null, "Make a new rule for \u201c" + slot.title() + "\u201d. It is kept in a new logic marker beside it.");
+        Ui.Flat add = Ui.button("Add Rule", Ui.Glyph.BOLT, null, "Make a new rule for \u201c" + slot.title() + "\u201d. It joins the rules of the handling marker it already uses, or goes in a new logic marker beside it.");
         add.addActionListener(ev -> {
             javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
             // the rule starts empty, as a handling marker's does; "When it sends ..." wires this send to the new marker, so the rule runs when it fires

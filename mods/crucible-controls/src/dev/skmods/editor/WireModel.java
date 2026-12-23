@@ -1521,6 +1521,32 @@ final class WireModel {
      * <li>without one: the marker's rule acts on the thing (its action sends to the thing's tag, which the thing is given here when it has none).</li></ul>
      */
     static Change ruleMarker(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near, HandlerConfig rule, Slot from, String signal) {
+        TudeySceneModel.Entry home = ruleHome(scene, cfg, near);
+        if (home != null) {
+            // the thing already has a handling marker: the rule joins its rules there, rather than a second marker beside the first
+            Change change = new Change();
+            addRuleTo(change, cfg, home, rule);
+            String tag = tagOf(home, cfg);
+            if (from != null) {
+                List<Hop> hops = from.hops(scene, cfg);
+                boolean already = false;
+                for (Hop h : hops) if (signal.equals(h.signal) && tag.equals(h.tag)) already = true;
+                if (!already) {
+                    hops.add(new Hop(signal, tag));
+                    from.set(scene, cfg, hops, change);
+                    change.notes.add(describe(near, cfg) + " sends \u201c" + signal + "\u201d to it");
+                }
+            } else if (tagOf(near, cfg) == null) {
+                Control ctl = tagControl(near, cfg);
+                if (ctl != null) {
+                    String t = plannedTag(scene, cfg, near);
+                    ctl.write(copyIn(change, near), t);
+                    change.notes.add("gave " + describe(near, cfg) + " the tag " + t);
+                }
+            }
+            change.tag = tag;
+            return change;
+        }
         float[] b = bounds(near, cfg);
         int step = elevationOf(scene, near, cfg, 0);
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
@@ -1547,12 +1573,67 @@ final class WireModel {
 
     /** A new logic marker beside a thing holding one rule, and nothing else changed (one change, one undo). */
     static Change ruleBeside(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near, HandlerConfig rule) {
+        TudeySceneModel.Entry home = ruleHome(scene, cfg, near);
+        if (home != null) {
+            Change change = new Change();
+            addRuleTo(change, cfg, home, rule);
+            change.tag = tagOf(home, cfg);
+            return change;
+        }
         float[] b = bounds(near, cfg);
         int step = elevationOf(scene, near, cfg, 0);
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
         args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
         return change;
+    }
+
+    /**
+     * The handling marker a thing's rules already live in, so that a new rule joins them instead of being put in a second marker: one the thing sends
+     * to (a logic marker made for it first), or else one whose rules send to the thing; the nearest when there are several. Null when there is none.
+     */
+    static TudeySceneModel.Entry ruleHome(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near) {
+        Set<String> sendsTo = new LinkedHashSet<>();
+        for (Slot s : slots(near, cfg)) for (Hop h : s.sends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
+        Set<String> own = new LinkedHashSet<>(tagsOf(near, cfg));
+        TudeySceneModel.Entry best = null;
+        int bestRank = Integer.MAX_VALUE;
+        float bestDist = Float.MAX_VALUE;
+        float[] nb = bounds(near, cfg);
+        for (TudeySceneModel.Entry e : scene.getEntries()) {
+            if (e == near || !hasConfig(e) || e.getKey().equals(near.getKey())) continue;
+            HandlerConfig[] logic = logicOf(e, cfg);
+            String tag = tagOf(e, cfg);
+            if (logic == null || tag == null) continue;
+            int rank;
+            if (sendsTo.contains(tag)) rank = tag.startsWith("logic-") ? 0 : 1;
+            else {
+                boolean controls = false;
+                if (!own.isEmpty()) for (Slot s : slots(e, cfg)) for (Hop h : s.sends(scene, cfg)) if (own.contains(h.tag)) controls = true;
+                if (!controls) continue;
+                rank = tag.startsWith("logic-") ? 2 : 3;
+            }
+            float[] b = bounds(e, cfg);
+            float dx = (b[0] + b[2] - nb[0] - nb[2]) / 2, dy = (b[1] + b[3] - nb[1] - nb[3]) / 2, d = dx * dx + dy * dy;
+            if (rank < bestRank || (rank == bestRank && d < bestDist)) {
+                best = e;
+                bestRank = rank;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+
+    /** Adds a rule at the end of a handling marker's rules, in a change. */
+    static void addRuleTo(Change change, ConfigManager cfg, TudeySceneModel.Entry marker, HandlerConfig rule) {
+        String param = handlersParam(marker, cfg);
+        TudeySceneModel.Entry copy = copyIn(change, marker);
+        HandlerConfig[] all = handlersOf(copy, cfg, param);
+        HandlerConfig[] next = (HandlerConfig[]) Array.newInstance(HandlerConfig.class, all.length + 1);
+        System.arraycopy(all, 0, next, 0, all.length);
+        next[all.length] = (HandlerConfig) rule.clone();
+        args(ref(copy), true).put(param, next);
+        change.notes.add("added the rule to " + describe(marker, cfg) + " (it has " + next.length + " rules)");
     }
 
     /** What a send does, as an action of its own: its signals to its targets, with their timers (nothing when it is not connected yet). */
