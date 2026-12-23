@@ -92,12 +92,12 @@ final class ReplaceTool extends PanelTool {
 
     ReplaceTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor, host, "Replace", "Replace: give everything that uses one configuration another one", Colors.REPLACE,
-            "<b>1.</b> Choose what to replace: pick it from the list, click it in the scene, or use the selection. "
+            "<b>1.</b> Choose what to replace: pick it from the list (Shift chooses a run of them, Ctrl one more or one less), click it in the scene, or use the selection (all it uses). "
 + "<b>2.</b> Choose the replacement in the same configuration tree that the Place and Tiles tools use (it always shows the kind of thing chosen in step 1: props, tiles, actors, areas and so on), or click a thing in the scene. "
 + "<b>3.</b> Choose where: everywhere, or only in the selection. The things that would change are outlined in <font color='" + Colors.css(Colors.REPLACE) + "'><b>coral</b></font>, with a count. "
 + "<b>Replace</b> applies the change and Undo reverses it. Positions and rotations stay the same. "
 + "To <b>delete</b> instead, choose only what to replace (step 1) and press <b>Delete all</b>: every thing that uses it is removed (everywhere, or only in the selection), and Undo brings them back.");
-        fromList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        fromList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION); // Shift chooses a run of them, Ctrl one more (or one less)
         fromList.addListSelectionListener(ev -> {
             if (!ev.getValueIsAdjusting() && !loading) fromChosen();
         });
@@ -303,12 +303,16 @@ final class ReplaceTool extends PanelTool {
         }
 
         private void pickedTo(TudeySceneModel.Entry thing) {
-            Item from = fromList.getSelectedValue();
-            if (from == null) {
+            List<Item> from = chosen();
+            if (from.isEmpty()) {
                 say(status, "Choose what to replace first (step 1).", true);
                 return;
             }
-            if (!sameType(from.sample, thing)) {
+            if (oneType(from) == null) {
+                say(status, "What is chosen in step 1 is of different kinds: choose things of one kind to replace them.", true);
+                return;
+            }
+            if (!sameType(from.get(0).sample, thing)) {
                 say(status, "That is not the same kind of thing as what is replaced.", true);
                 return;
             }
@@ -323,42 +327,106 @@ final class ReplaceTool extends PanelTool {
             }
         }
 
-        private void useSelection() {
-            TudeySceneModel.Entry[] sel = host.selection();
-            for (TudeySceneModel.Entry e : sel) {
-                if (WireModel.hasConfig(e)) {
-                    selectFrom(SceneTools.kindOf(e), SceneTools.configName(e));
-                    // only what to replace: where stays as chosen (Everywhere by default), so every thing that uses it is replaced, not only the one selected
-                    refreshPreview();
-                    return;
+        /** What step 1 has chosen (one, or more with Shift and Ctrl). */
+        private List<Item> chosen() {
+            return fromList.getSelectedValuesList();
+        }
+
+        /** The configuration type all the chosen share, or null when they are of different types (only Delete all works on those). */
+        private static Class<?> oneType(List<Item> items) {
+            Class<?> type = null;
+            for (Item it : items) {
+                Class<?> t;
+                try {
+                    t = WireModel.cls(it.sample);
+                } catch (RuntimeException ex) {
+                    return null;
                 }
+                if (type == null) type = t;
+                else if (type != t) return null;
             }
-            say(status, "Nothing that can be replaced is selected.", true);
+            return type;
+        }
+
+        private static String key(Item it) {
+            return it.used.kind + "|" + it.used.name;
+        }
+
+        private void useSelection() {
+            // every configuration the selected things use: one thing selected chooses what it uses, more choose all of theirs
+            java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+            for (TudeySceneModel.Entry e : host.selection()) if (WireModel.hasConfig(e)) keys.add(SceneTools.kindOf(e) + "|" + SceneTools.configName(e));
+            if (keys.isEmpty()) {
+                say(status, "Nothing that can be replaced is selected.", true);
+                return;
+            }
+            // only what to replace: where stays as chosen (Everywhere by default), so every thing that uses it is replaced, not only the one selected
+            fromFilter.setText("");
+            choose(keys);
+            refreshPreview();
         }
 
         private void selectFrom(String kind, String name) {
             fromFilter.setText("");
-            for (int i = 0; i < fromModel.size(); i++) {
-                Item it = fromModel.get(i);
-                if (it.used.kind.equals(kind) && it.used.name.equals(name)) {
-                    fromList.setSelectedIndex(i);
-                    fromList.ensureIndexIsVisible(i);
-                    return;
-                }
-            }
+            choose(java.util.Set.of(kind + "|" + name));
+        }
+
+        /** Chooses in step 1 the items with these keys (kind|name), and shows the first. */
+        private void choose(java.util.Set<String> keys) {
+            List<Integer> at = new ArrayList<>();
+            for (int i = 0; i < fromModel.size(); i++) if (keys.contains(key(fromModel.get(i)))) at.add(i);
+            int[] idx = new int[at.size()];
+            for (int i = 0; i < idx.length; i++) idx[i] = at.get(i);
+            fromList.setSelectedIndices(idx);
+            if (idx.length > 0) fromList.ensureIndexIsVisible(idx[0]);
         }
 
         private void selectTo(String name) {
             toChosen = name;
-        if (toTree != null) toTree.setSelectedNode(name);
-        refreshPreview();
+            if (toTree != null) toTree.setSelectedNode(name);
+            refreshPreview();
         }
 
         // ---- the lists ----
 
+        @Override
+        public void sceneChanged(TudeySceneModel scene) {
+            super.sceneChanged(scene);
+            // another scene (a tab switched to, a level opened or made): what it uses, at once (what was chosen stays chosen where this one uses it too)
+            SwingUtilities.invokeLater(this::load);
+        }
+
+        /** The scene the lists are of, and what was chosen in each other scene (each tab keeps its own). */
+        private TudeySceneModel shown;
+        private final List<Object[]> perScene = new ArrayList<>(); // {a weak reference to the scene, what was chosen, the replacement}: by the scene itself (a scene's equals is its content)
+
+        private Object[] savedFor(TudeySceneModel scene) {
+            perScene.removeIf(s -> ((java.lang.ref.WeakReference<?>) s[0]).get() == null); // (closed tabs)
+            for (Object[] s : perScene) if (((java.lang.ref.WeakReference<?>) s[0]).get() == scene) return s;
+            return null;
+        }
+
+        /** The type of what the tree in step 2 shows. */
+        private Class<?> treeType;
+
+        @SuppressWarnings("unchecked")
         private void load() {
             TudeySceneModel scene = scene();
             if (scene == null) return;
+            java.util.Set<String> was = new java.util.HashSet<>();
+            for (Item it : chosen()) was.add(key(it));
+            String toWas = toChosen;
+            if (scene != shown) { // another scene (tab): what was chosen is kept for the one left, and what was chosen in this one comes back
+                if (shown != null) {
+                    Object[] old = savedFor(shown);
+                    if (old != null) perScene.remove(old);
+                    perScene.add(new Object[] {new java.lang.ref.WeakReference<>(shown), was, toWas});
+                }
+                Object[] saved = savedFor(scene);
+                was = saved == null ? new java.util.HashSet<>() : (java.util.Set<String>) saved[1];
+                toWas = saved == null ? null : (String) saved[2];
+                shown = scene;
+            }
             loading = true;
             try {
                 allFrom = new ArrayList<>();
@@ -372,21 +440,30 @@ final class ReplaceTool extends PanelTool {
                     }
                     if (sample != null) allFrom.add(new Item(u, sample));
                 }
-                filterFrom();
+                fromModel.clear();
+                for (Item it : allFrom) if (matches(it.used.kind + " " + it.used.name, fromFilter.getText())) fromModel.addElement(it);
+                choose(was);
             } finally {
                 loading = false;
             }
             fromChosen();
+            if (toWas != null && toTree != null && !chosen().isEmpty()) { // the replacement chosen stays, where the tree (of what is still chosen) has it
+                toTree.setSelectedNode(toWas);
+                com.threerings.config.swing.ConfigTreeNode n = toTree.getSelectedNode();
+                toChosen = n != null && toWas.equals(n.getName()) ? toWas : null;
+                refreshPreview();
+            }
         }
 
         private void filterFrom() {
-            Item keepChosen = fromList.getSelectedValue();
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            for (Item it : chosen()) keep.add(key(it));
             boolean was = loading;
             loading = true;
             try {
                 fromModel.clear();
                 for (Item it : allFrom) if (matches(it.used.kind + " " + it.used.name, fromFilter.getText())) fromModel.addElement(it);
-                if (keepChosen != null) fromList.setSelectedValue(keepChosen, true);
+                choose(keep);
             } finally {
                 loading = was;
             }
@@ -398,10 +475,22 @@ final class ReplaceTool extends PanelTool {
             return true;
         }
 
-        /** What is to be replaced was chosen: the list of what it could be replaced with is that of its kind. */
+        /** What is to be replaced was chosen: the list of what it could be replaced with is that of its kind (when all chosen are of one). */
         private void fromChosen() {
-            rebuildTo(fromList.getSelectedValue());
+            List<Item> from = chosen();
+            Class<?> type = from.isEmpty() ? null : oneType(from);
+            if (from.size() > 1 && type == null) {
+                rebuildTo(null);
+                showHint("What is chosen is of different kinds (" + kinds(from) + "):<br>choose things of one kind to replace them,<br>or press Delete all to remove them all.");
+            } else if (type == null || type != treeType || toTree == null) rebuildTo(from.isEmpty() ? null : from.get(0)); // one more of the same kind: the tree and what it has chosen stay
+            treeType = toTree == null ? null : type;
             refreshPreview();
+        }
+
+        private static String kinds(List<Item> items) {
+            java.util.TreeSet<String> k = new java.util.TreeSet<>();
+            for (Item it : items) k.add(it.used.kind);
+            return String.join(", ", k);
         }
 
         // ---- what would change ----
@@ -410,26 +499,53 @@ final class ReplaceTool extends PanelTool {
             return inSelection.isSelected() ? SceneTools.keysOf(host.selection()) : null;
         }
 
+        /** The things that use what is chosen (in the scene, or in the selection), but not those that already use {@code to}. */
+        private List<TudeySceneModel.Entry> users(List<Item> from, String to) {
+            List<TudeySceneModel.Entry> out = new ArrayList<>();
+            Set<Object> only = scopeKeys();
+            for (Item it : from) if (!it.used.name.equals(to)) out.addAll(SceneTools.usersOf(scene(), it.used.kind, it.used.name, only));
+            return out;
+        }
+
+        /** "tile", "tiles", or "things" when they are of different kinds. */
+        private static String noun(List<Item> from, int n) {
+            String k = kinds(from);
+            return (k.contains(",") ? "thing" : k) + (n == 1 ? "" : "s");
+        }
+
+        private static String names(List<Item> from) {
+            return from.size() == 1 ? from.get(0).used.name : from.size() + " chosen configurations";
+        }
+
         private void refreshPreview() {
             if (loading) return;
-            Item from = fromList.getSelectedValue();
-            String to = toChosen != null && from != null && toChosen.equals(from.used.name) ? null : toChosen;
+            List<Item> from = chosen();
+            boolean one = oneType(from) != null;
+            String to = toChosen;
+            if (to != null && from.size() == 1 && to.equals(from.get(0).used.name)) to = null;
             replaceButton.setEnabled(false);
             deleteButton.setEnabled(false);
-            if (from == null) {
-                say(preview, "Choose what to replace (step 1).", false);
+            if (from.isEmpty()) {
+                say(preview, "Choose what to replace (step 1); Shift or Ctrl chooses more.", false);
                 mark(new ArrayList<>(), 1f);
                 return;
             }
-            List<TudeySceneModel.Entry> users = SceneTools.usersOf(scene(), from.used.kind, from.used.name, scopeKeys());
-            deleteButton.setEnabled(!users.isEmpty());
+            List<TudeySceneModel.Entry> all = users(from, null);
+            deleteButton.setEnabled(!all.isEmpty());
+            if (!one) {
+                say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". They are of different kinds: press Delete all to remove "
+                    + (all.size() == 1 ? "it" : "them") + ", or choose things of one kind to replace them.", false);
+                mark(all, 120f);
+                return;
+            }
+            List<TudeySceneModel.Entry> users = to == null ? all : users(from, to);
             if (to == null) {
-                say(preview, users.size() + " " + from.used.kind + (users.size() == 1 ? "" : "s") + " use " + from.used.name + ". Choose what to put there (step 2)"
-                    + (users.isEmpty() ? "." : ", or press Delete all to remove " + (users.size() == 1 ? "it" : "them") + "."), false);
+                say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". Choose what to put there (step 2)"
+                    + (all.isEmpty() ? "." : ", or press Delete all to remove " + (all.size() == 1 ? "it" : "them") + "."), false);
             } else if (users.isEmpty()) {
-                say(preview, inSelection.isSelected() ? "Nothing in the selection uses " + from.used.name + "." : "Nothing uses it.", true);
+                say(preview, inSelection.isSelected() ? "Nothing in the selection uses " + names(from) + "." : "Nothing uses it.", true);
             } else {
-                say(preview, users.size() + " " + from.used.kind + (users.size() == 1 ? "" : "s") + " will change from  " + from.used.name + "  to  " + to + ".", false);
+                say(preview, users.size() + " " + noun(from, users.size()) + " will change from  " + names(from) + "  to  " + to + ".", false);
                 replaceButton.setEnabled(true);
             }
             mark(users, 120f);
@@ -437,19 +553,21 @@ final class ReplaceTool extends PanelTool {
 
         /** Deletes what step 1 chose (in the scene or in the selection) instead of replacing it: one step to undo. */
         private void deleteThem() {
-            Item from = fromList.getSelectedValue();
-            if (from == null) return;
+            List<Item> from = chosen();
+            if (from.isEmpty()) return;
             Set<Object> only = scopeKeys();
-            int count = SceneTools.usersOf(scene(), from.used.kind, from.used.name, only).size();
+            int count = users(from, null).size();
             if (count == 0) return;
-            String kinds = from.used.kind + (count == 1 ? "" : "s");
-            if (count > 25 && JOptionPane.showConfirmDialog(this, "Delete " + count + " " + kinds + " that use\n" + from.used.name + "\n"
+            String what = noun(from, count);
+            if (count > 25 && JOptionPane.showConfirmDialog(this, "Delete " + count + " " + what + " that use\n" + names(from) + "\n"
                     + (inSelection.isSelected() ? "in the selection" : "from the whole scene") + "?\n(Undo brings them back.)", "Delete all", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
             try {
-                WireModel.Change c = SceneTools.remove(scene(), from.used.kind, from.used.name, only);
+                WireModel.Change c = new WireModel.Change();
+                for (Item it : from) WireModel.merge(c, SceneTools.remove(scene(), it.used.kind, it.used.name, only));
                 if (!c.isEmpty()) host.apply(c);
-                say(status, c.notes.isEmpty() ? "Done." : c.notes.get(c.notes.size() - 1) + " (Undo takes it back)", c.isEmpty());
+                int n = c.removed.size();
+                say(status, n == 0 ? "Nothing to delete." : "deleted " + n + " " + what + " that used " + names(from) + " (Undo takes it back)", c.isEmpty());
             } catch (RuntimeException ex) {
                 say(status, "Could not delete: " + ex, true);
                 ex.printStackTrace();
@@ -458,17 +576,29 @@ final class ReplaceTool extends PanelTool {
         }
 
         private void replace() {
-            Item from = fromList.getSelectedValue();
+            List<Item> from = chosen();
             String to = toChosen;
-            if (from == null || to == null || (from.used.name.equals(to))) return;
+            if (from.isEmpty() || to == null || oneType(from) == null) return;
             Set<Object> only = scopeKeys();
-            int count = SceneTools.usersOf(scene(), from.used.kind, from.used.name, only).size();
+            int count = users(from, to).size();
             if (count == 0) return;
-            if (count > 500 && JOptionPane.showConfirmDialog(this, "Replace " + from.used.name + "\nby " + to + "\nin " + count + " things?", "Replace", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            if (count > 500 && JOptionPane.showConfirmDialog(this, "Replace " + names(from) + "\nby " + to + "\nin " + count + " things?", "Replace", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
             try {
-                WireModel.Change c = SceneTools.replace(scene(), cfg(), from.used.name, to, keep.isSelected(), only);
+                WireModel.Change c = new WireModel.Change();
+                int n = 0;
+                for (Item it : from) {
+                    if (it.used.name.equals(to)) continue;
+                    WireModel.Change one = SceneTools.replace(scene(), cfg(), it.used.name, to, keep.isSelected(), only);
+                    String no = one.notes.stream().filter(s -> s.startsWith("there is no")).findFirst().orElse(null);
+                    if (no != null) {
+                        say(status, "Could not replace: " + no, true);
+                        return;
+                    }
+                    n += one.updated.size();
+                    WireModel.merge(c, one);
+                }
                 if (!c.isEmpty()) host.apply(c);
-                say(status, c.notes.isEmpty() ? "Done." : c.notes.get(c.notes.size() - 1) + " (Undo takes it back)", c.isEmpty());
+                say(status, c.isEmpty() ? "Nothing to replace." : "replaced " + names(from) + " by " + to + " in " + n + " thing" + (n == 1 ? "" : "s") + " (Undo takes it back)", c.isEmpty());
             } catch (RuntimeException ex) {
                 say(status, "Could not replace: " + ex, true);
                 ex.printStackTrace();
