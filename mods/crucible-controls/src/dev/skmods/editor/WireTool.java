@@ -675,6 +675,14 @@ public final class WireTool extends EditorTool {
 
     /** Adds an item for each kind of rule the level's type allows; picking one makes the rule (with an empty action) and hands it on. */
     private void ruleKinds(java.util.function.Consumer<javax.swing.JMenuItem> menu, TudeySceneModel scene, ConfigManager cfg, java.util.function.Consumer<HandlerConfig> chosen) {
+        ruleKinds(menu, scene, cfg, chosen, null);
+    }
+
+    /**
+     * The kinds of rule, as above; for one send of a thing ({@code send} its title), the signal kind is "When it sends ..." instead: the rule hears that
+     * send (its signal named after it), with nothing to ask.
+     */
+    private void ruleKinds(java.util.function.Consumer<javax.swing.JMenuItem> menu, TudeySceneModel scene, ConfigManager cfg, java.util.function.Consumer<HandlerConfig> chosen, String send) {
         Object[][] kinds = {
             {"When it receives a signal...", HandlerConfig.Signal.class, Ui.Glyph.SIGNAL},
             {"When the level starts", HandlerConfig.Startup.class, Ui.Glyph.PLAY},
@@ -695,7 +703,8 @@ public final class WireTool extends EditorTool {
         for (Object[] k : kinds) {
             Class<?> type = (Class<?>) k[1];
             if (allowed != null && !allowed.apply(type)) continue;
-            javax.swing.JMenuItem item = new javax.swing.JMenuItem((String) k[0], ((Ui.Glyph) k[2]).icon(14, Ui.Tone.ACCENT));
+            String label = send != null && type == HandlerConfig.Signal.class ? "When it sends \u201c" + send + "\u201d" : (String) k[0];
+            javax.swing.JMenuItem item = new javax.swing.JMenuItem(label, ((Ui.Glyph) k[2]).icon(14, Ui.Tone.ACCENT));
             item.addActionListener(ev -> {
                 HandlerConfig h;
                 try {
@@ -705,7 +714,7 @@ public final class WireTool extends EditorTool {
                     return;
                 }
                 if (h instanceof HandlerConfig.Signal) {
-                    String name = askSignal(scene, cfg);
+                    String name = send != null ? sendSignal(send) : askSignal(scene, cfg);
                     if (name == null) return;
                     ((HandlerConfig.Signal) h).name = name;
                 }
@@ -797,17 +806,24 @@ public final class WireTool extends EditorTool {
      * (its signals to its targets) when the rule's trigger happens. The rule is kept in a new logic marker beside the thing.
      */
     private Ui.Flat addRuleFor(TudeySceneModel.Entry src, WireModel.Slot slot, TudeySceneModel scene, ConfigManager cfg) {
-        Ui.Flat add = Ui.button("Add Rule", Ui.Glyph.BOLT, null, "Make a rule that does what \u201c" + slot.title() + "\u201d sends when something happens. It is kept in a new logic marker beside it.");
+        Ui.Flat add = Ui.button("Add Rule", Ui.Glyph.BOLT, null, "Make a new rule for \u201c" + slot.title() + "\u201d. It is kept in a new logic marker beside it.");
         add.addActionListener(ev -> {
             javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+            // the rule starts empty, as a handling marker's does; "When it sends ..." wires this send to the new marker, so the rule runs when it fires
             ruleKinds(m::add, scene, cfg, h -> {
-                if (h instanceof HandlerConfig.ActionHandlerConfig) ((HandlerConfig.ActionHandlerConfig) h).action = WireModel.sendsOf(scene, cfg, slot);
                 if (!ruleWindow(h, true)) return;
-                done(WireModel.ruleBeside(scene, cfg, src, h));
-            });
+                if (h instanceof HandlerConfig.Signal) done(WireModel.ruleMarker(scene, cfg, src, h, slot, ((HandlerConfig.Signal) h).name));
+                else done(WireModel.ruleBeside(scene, cfg, src, h));
+            }, slot.title());
             m.show(add, 0, add.getHeight());
         });
         return add;
+    }
+
+    /** The signal a send is heard by in a rule made for it: its title as a word ("On" is "on"). */
+    static String sendSignal(String title) {
+        String s = title.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        return s.isEmpty() ? "go" : s;
     }
 
     /** What the rule window holds: the rule in words (kept up to date), the game's property editor on it, and Cancel and Save. */

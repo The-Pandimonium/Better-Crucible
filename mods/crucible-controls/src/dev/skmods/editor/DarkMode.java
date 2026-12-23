@@ -330,6 +330,9 @@ public final class DarkMode {
         } catch (Exception | LinkageError e) {
             // the launcher's jar has the theme but not SpiralView's stylesheet: the theme alone
         }
+        // the look lights the whole group of buttons a hovered one is in: in the editor's tool bar that is every tool, so the bar lit up at
+        // each hover. Only the hovered button lights up now (its own hover colour)
+        UIManager.put("ToolBar.hoverButtonGroupBackground", new javax.swing.plaf.ColorUIResource(new java.awt.Color(0, 0, 0, 0)));
         for (Map.Entry<Object, Object> en : UIManager.getDefaults().entrySet()) {
             Object old = was.get(en.getKey());
             if (!java.util.Objects.equals(old, en.getValue())) before.put(en.getKey(), old);
