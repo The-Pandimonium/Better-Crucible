@@ -1566,6 +1566,7 @@ final class WireModel {
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
         args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        keptFor(scene, cfg, change, near);
         if (from != null) {
             List<Hop> hops = from.hops(scene, cfg);
             hops.add(new Hop(signal, change.tag));
@@ -1599,6 +1600,7 @@ final class WireModel {
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
         args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        keptFor(scene, cfg, change, near);
         return change;
     }
 
@@ -1620,7 +1622,8 @@ final class WireModel {
             String tag = tagOf(e, cfg);
             if (logic == null || tag == null) continue;
             int rank;
-            if (sendsTo.contains(tag)) rank = tag.startsWith("logic-") ? 0 : 1;
+            if (isKeptFor(scene, cfg, e, near)) rank = -1;
+            else if (sendsTo.contains(tag)) rank = tag.startsWith("logic-") ? 0 : 1;
             else {
                 boolean controls = false;
                 if (!own.isEmpty()) for (Slot s : slots(e, cfg)) for (Hop h : s.sends(scene, cfg)) if (own.contains(h.tag)) controls = true;
@@ -1667,9 +1670,12 @@ final class WireModel {
             HandlerConfig[] all = logicOf(m, cfg);
             if (all == null) continue;
             String tag = tagOf(m, cfg);
-            boolean mine = tag != null && sendsTo.contains(tag);
+            boolean mine = tag != null && sendsTo.contains(tag), kept = isKeptFor(scene, cfg, m, thing);
             for (int i = 0; i < all.length; i++) {
-                if (mine && !(all[i] instanceof HandlerConfig.Signal) && seen.add(m.getKey() + "#" + i)) out.add(new OwnRule(m, i, "In " + describe(m, cfg) + ", which it sends to"));
+                // the rules its own signals set off are shown under its sends
+                boolean setOff = all[i] instanceof HandlerConfig.Signal && mine;
+                if ((kept || mine) && !setOff && seen.add(m.getKey() + "#" + i))
+                    out.add(new OwnRule(m, i, "In " + describe(m, cfg) + (kept ? ", kept for it" : ", which it sends to")));
             }
             if (own.isEmpty()) continue;
             for (Slot s : slots(m, cfg)) {
@@ -1681,6 +1687,41 @@ final class WireModel {
             }
         }
         return out;
+    }
+
+    /** The tag of the logic marker that keeps a thing's rules: named after the thing, so that the marker is known to be its own. */
+    static String rulesTag(TudeySceneModel.Entry e) {
+        return "_" + nameWord(e) + "-" + keyWord(e) + "-rules";
+    }
+
+    /** Names the new marker of a change after the thing it keeps rules for (unless that tag is taken). */
+    private static void keptFor(TudeySceneModel scene, ConfigManager cfg, Change change, TudeySceneModel.Entry near) {
+        String t = rulesTag(near);
+        if (tagsInUse(scene, cfg, null).contains(t)) return;
+        TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
+        String old = change.tag;
+        args(m.placeable, true).put("Tag", t);
+        change.tag = t;
+        for (int i = 0; i < change.notes.size(); i++) change.notes.set(i, change.notes.get(i).replace("tagged " + old, "tagged " + t + ", for " + describe(near, cfg)));
+    }
+
+    /**
+     * True when a handling marker keeps rules for a thing: it is tagged after the thing, or it is a logic marker in the place Add Rule puts one beside
+     * the thing that nothing sends to (one made before markers were named after their things).
+     */
+    static boolean isKeptFor(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry marker, TudeySceneModel.Entry thing) {
+        String tag = tagOf(marker, cfg);
+        if (tag == null) return false;
+        if (tag.equals(rulesTag(thing))) return true;
+        if (!tag.startsWith("logic-")) return false;
+        float[] b = bounds(thing, cfg), mb = bounds(marker, cfg);
+        float x = (float) Math.floor(b[2] + 0.5f) + 0.5f, y = (float) Math.floor((b[1] + b[3]) / 2f) + 0.5f;
+        if (Math.abs((mb[0] + mb[2]) / 2 - x) > 0.01f || Math.abs((mb[1] + mb[3]) / 2 - y) > 0.01f) return false;
+        for (TudeySceneModel.Entry s : scene.getEntries()) {
+            if (s == marker || !hasConfig(s)) continue;
+            for (Slot sl : slots(s, cfg)) for (Hop h : sl.sends(scene, cfg)) if (tag.equals(h.tag)) return false;
+        }
+        return true;
     }
 
     /** The signal a rule made for a send hears: the one the send already sends to a handling marker, or one named after the send. */
