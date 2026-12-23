@@ -254,6 +254,7 @@ public final class WireTool extends EditorTool {
         rows.removeAll();
         rulesShown = 0;
         sendRulesShown = 0;
+        ownRulesShown = 0;
         linkRowsShown = 0;
         TudeySceneModel.Entry src = current();
         ConfigManager cfg = _editor.getConfigManager();
@@ -278,6 +279,7 @@ public final class WireTool extends EditorTool {
                 else if (!sends.isEmpty()) rows.add(Ui.section("Sends", String.valueOf(sends.size())));
                 if (sends.isEmpty() && !logic) rows.add(Ui.wrap("It does not send any signals yet.", Ui.Role.MUTED, 300));
                 for (WireModel.Slot s : sends) rows.add(section(src, s, scene, cfg));
+                if (!logic) ownRules(src, scene, cfg);
                 for (WireModel.Slot s : slots) addRays(drawn, src, s, scene, cfg);
                 if (logic) logic(src, scene, cfg, slots);
                 addIncoming(drawn, src, scene, cfg);
@@ -374,35 +376,65 @@ public final class WireTool extends EditorTool {
                     skipped = true; // the relay's own rule: its connections are the rows above
                     continue;
                 }
-                final int at = i;
-                JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
-                JPanel left = Ui.stack(2);
-                Ui.Text head = Ui.wrap("Rule in " + WireModel.describe(m, cfg), Ui.Role.SMALL, 220);
-                head.setIcon(Ui.Glyph.BOLT.icon(11, Ui.Tone.ACCENT));
-                left.add(head);
-                List<Logic.Line> lines = Logic.does(Logic.action(all[i]));
-                int shown = 0;
-                for (Logic.Line l : lines) {
-                    if (++shown > 6) {
-                        left.add(Ui.text("...and " + (lines.size() - 6) + " more steps.", Ui.Role.MUTED));
-                        break;
-                    }
-                    left.add(line(l.depth, l.kind, l.text));
-                }
-                row.add(left, BorderLayout.CENTER);
-                row.add(Ui.actions(
-                    Ui.icon(Ui.Glyph.GO, () -> showTarget(m, cfg, 5f), "Move the camera to the marker that holds this rule."),
-                    Ui.icon(Ui.Glyph.EDIT, () -> editRule(m, scene, cfg, all, at, false), "Change this rule."),
-                    Ui.icon(Ui.Glyph.TRASH, () -> {
-                        List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
-                        next.remove(at);
-                        done(WireModel.setHandlers(scene, cfg, m, next.toArray(new HandlerConfig[0]), "removed a rule"));
-                    }, "Remove this rule.").danger()), BorderLayout.EAST);
-                row.setAlignmentX(LEFT_ALIGNMENT);
-                body.add(row);
+                body.add(ruleRow(m, all, i, "Rule in " + WireModel.describe(m, cfg), false, scene, cfg));
                 sendRulesShown++;
             }
         }
+    }
+
+    /** How many rules the thing's own Rules list shows (for the checks). */
+    private int ownRulesShown;
+
+    int ownRules() {
+        return ownRulesShown;
+    }
+
+    /** The Rules list of a thing that holds no rules itself: every rule kept for it in a handling marker, each in a card of its own. */
+    private void ownRules(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg) {
+        List<WireModel.OwnRule> own = WireModel.rulesFor(scene, cfg, src);
+        if (own.isEmpty()) return;
+        rows.add(Ui.section("Rules", String.valueOf(own.size())));
+        for (WireModel.OwnRule r : own) {
+            HandlerConfig[] all = WireModel.logicOf(r.marker, cfg);
+            Ui.Card card = Ui.card(Ui.Tone.ACCENT.color());
+            card.add(ruleRow(r.marker, all, r.index, r.why, true, scene, cfg), BorderLayout.CENTER);
+            rows.add(card);
+            ownRulesShown++;
+        }
+    }
+
+    /** One rule kept in a handling marker, shown where it belongs: a note of where it is, (its trigger,) its steps in words, and Go, Change and Remove. */
+    private JPanel ruleRow(final TudeySceneModel.Entry m, final HandlerConfig[] all, final int at, String where, boolean withWhen, TudeySceneModel scene, ConfigManager cfg) {
+        JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
+        JPanel left = Ui.stack(2);
+        if (withWhen) {
+            Ui.Text when = Ui.wrap(Logic.when(all[at]), Ui.Role.HEADING, 200);
+            when.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
+            left.add(when);
+        }
+        Ui.Text head = Ui.wrap(where, Ui.Role.SMALL, 220);
+        head.setIcon(Ui.Glyph.MARKER.icon(11, Ui.Tone.NEUTRAL));
+        left.add(head);
+        List<Logic.Line> lines = Logic.does(Logic.action(all[at]));
+        int shown = 0;
+        for (Logic.Line l : lines) {
+            if (++shown > 6) {
+                left.add(Ui.text("...and " + (lines.size() - 6) + " more steps.", Ui.Role.MUTED));
+                break;
+            }
+            left.add(line(l.depth, l.kind, l.text));
+        }
+        row.add(left, BorderLayout.CENTER);
+        row.add((withWhen ? (java.util.function.Function<JComponent[], JComponent>) Ui::actionsTop : (java.util.function.Function<JComponent[], JComponent>) Ui::actions).apply(new JComponent[] {
+            Ui.icon(Ui.Glyph.GO, () -> showTarget(m, cfg, 5f), "Move the camera to the marker that holds this rule."),
+            Ui.icon(Ui.Glyph.EDIT, () -> editRule(m, scene, cfg, all, at, false), "Change this rule."),
+            Ui.icon(Ui.Glyph.TRASH, () -> {
+                List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
+                next.remove(at);
+                done(WireModel.setHandlers(scene, cfg, m, next.toArray(new HandlerConfig[0]), "removed a rule"));
+            }, "Remove this rule.").danger()}), BorderLayout.EAST);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        return row;
     }
 
     /** One connection: the signal, where it goes (with the tag), its timer and the marker it passes through, and buttons for it. */

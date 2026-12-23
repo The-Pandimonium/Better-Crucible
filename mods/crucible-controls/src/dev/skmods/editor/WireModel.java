@@ -1638,6 +1638,51 @@ final class WireModel {
         return best;
     }
 
+    /** A rule kept in a handling marker for a thing (one shown in the thing's own Rules list): where it is, which one, and why it is the thing's. */
+    static final class OwnRule {
+        final TudeySceneModel.Entry marker;
+        final int index;
+        final String why;
+
+        OwnRule(TudeySceneModel.Entry marker, int index, String why) {
+            this.marker = marker;
+            this.index = index;
+            this.why = why;
+        }
+    }
+
+    /**
+     * The rules kept in handling markers for a thing that holds none itself (Add Rule puts them there): those of a marker it sends to that are not
+     * set off by its signals (every few seconds, when the level starts ...; the ones its signals set off are shown under its sends), and every rule
+     * that sends signals to it (one that controls it).
+     */
+    static List<OwnRule> rulesFor(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry thing) {
+        List<OwnRule> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Set<String> sendsTo = new LinkedHashSet<>();
+        for (Slot s : slots(thing, cfg)) for (Hop h : s.sends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
+        Set<String> own = new LinkedHashSet<>(tagsOf(thing, cfg));
+        for (TudeySceneModel.Entry m : scene.getEntries()) {
+            if (m == thing || !hasConfig(m) || m.getKey().equals(thing.getKey())) continue;
+            HandlerConfig[] all = logicOf(m, cfg);
+            if (all == null) continue;
+            String tag = tagOf(m, cfg);
+            boolean mine = tag != null && sendsTo.contains(tag);
+            for (int i = 0; i < all.length; i++) {
+                if (mine && !(all[i] instanceof HandlerConfig.Signal) && seen.add(m.getKey() + "#" + i)) out.add(new OwnRule(m, i, "In " + describe(m, cfg) + ", which it sends to"));
+            }
+            if (own.isEmpty()) continue;
+            for (Slot s : slots(m, cfg)) {
+                if (!(s instanceof HandlerSlot)) continue;
+                boolean controls = false;
+                for (Hop h : s.sends(scene, cfg)) if (own.contains(h.tag)) controls = true;
+                int i = ((HandlerSlot) s).index;
+                if (controls && seen.add(m.getKey() + "#" + i)) out.add(new OwnRule(m, i, "In " + describe(m, cfg) + "; it sends signals to this"));
+            }
+        }
+        return out;
+    }
+
     /** The signal a rule made for a send hears: the one the send already sends to a handling marker, or one named after the send. */
     static String ruleSignal(TudeySceneModel scene, ConfigManager cfg, Slot slot, String named) {
         for (Hop d : slot.sends(scene, cfg)) {
