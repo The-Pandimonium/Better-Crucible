@@ -130,6 +130,9 @@ final class Rays {
     /** The scene they were shown on: drawn only while it is the one shown. */
     private Object scene;
 
+    /** How many rays are shown (for the checks). */
+    int count;
+
     Rays(com.threerings.tudey.tools.SceneEditor editor) {
         this.editor = editor;
     }
@@ -146,6 +149,7 @@ final class Rays {
                 cursorComposite = type.getMethod(dev.skmods.editor.Game.methodName("com.threerings.tudey.a.c.SelectionElement#composite"));
             }
             shape.set(rays);
+            count = rays.size();
             ((com.threerings.math.Transform3D) cursorTransform.invoke(cursor)).getTranslation().z = z;
             cursorShape.invoke(cursor, shape);
             shown = !rays.isEmpty();
@@ -157,6 +161,7 @@ final class Rays {
 
     void clear() {
         shown = false;
+        count = 0;
     }
 
     /** Whether they are drawn now: shown, and on the scene shown. */

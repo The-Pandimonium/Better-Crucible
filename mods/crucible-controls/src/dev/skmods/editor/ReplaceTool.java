@@ -553,6 +553,52 @@ final class ReplaceTool extends PanelTool {
             return from.size() == 1 ? from.get(0).used.name : from.size() + " chosen configurations";
         }
 
+        /** The outline of every thing that would change, drawn at once (one overlay, however many there are). */
+        private Rays outlines;
+        /** The things given the bright highlight (for the checks). */
+        List<TudeySceneModel.Entry> highlighted = new ArrayList<>();
+
+        /**
+         * Highlights what would change: every one outlined, and the brightest highlight on up to 20 of them, shared out among what is chosen in step 1
+         * (one of each in turn), so a choice of several shows each of them, not only the first one's many users.
+         */
+        private void highlight(List<TudeySceneModel.Entry> things) {
+            java.util.Map<String, java.util.ArrayDeque<TudeySceneModel.Entry>> byConfig = new java.util.LinkedHashMap<>();
+            for (TudeySceneModel.Entry e : things) {
+                com.threerings.config.ConfigReference<?> r = WireModel.hasConfig(e) ? WireModel.ref(e) : null;
+                byConfig.computeIfAbsent(r == null ? e.getClass().getName() : r.getName(), k -> new java.util.ArrayDeque<>()).add(e);
+            }
+            List<TudeySceneModel.Entry> spread = new ArrayList<>();
+            while (spread.size() < things.size()) for (java.util.ArrayDeque<TudeySceneModel.Entry> q : byConfig.values()) if (!q.isEmpty()) spread.add(q.poll());
+            mark(spread, 120f);
+            highlighted = spread.subList(0, Math.min(20, spread.size()));
+            if (outlines == null) outlines = new Rays(_editor);
+            List<Rays.Ray> rays = new ArrayList<>();
+            com.threerings.config.ConfigManager cfg = cfg();
+            float[] c = Colors.REPLACE;
+            for (TudeySceneModel.Entry e : things) {
+                try {
+                    float[] b = WireModel.bounds(e, cfg);
+                    float h = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(WireModel.elevationOf(scene(), e, cfg, _editor.getGrid().getElevation())) + 0.06f, p = 0.08f;
+                    float x0 = b[0] - p, y0 = b[1] - p, x1 = b[2] + p, y1 = b[3] + p;
+                    rays.add(new Rays.Ray(x0, y0, x1, y0, c[0], c[1], c[2], false, true).at(h));
+                    rays.add(new Rays.Ray(x1, y0, x1, y1, c[0], c[1], c[2], false, true).at(h));
+                    rays.add(new Rays.Ray(x1, y1, x0, y1, c[0], c[1], c[2], false, true).at(h));
+                    rays.add(new Rays.Ray(x0, y1, x0, y0, c[0], c[1], c[2], false, true).at(h));
+                } catch (RuntimeException ex) {
+                    // not outlined
+                }
+            }
+            if (rays.isEmpty()) outlines.clear();
+            else outlines.show(rays, 0f);
+        }
+
+        @Override
+        void compositeHighlight() {
+            super.compositeHighlight();
+            if (outlines != null && isShowing()) outlines.composite();
+        }
+
         private void refreshPreview() {
             if (loading) return;
             List<Item> from = chosen();
@@ -563,7 +609,7 @@ final class ReplaceTool extends PanelTool {
             deleteButton.setEnabled(false);
             if (from.isEmpty()) {
                 say(preview, "Choose what to replace (step 1). Shift or Ctrl selects more.", false);
-                mark(new ArrayList<>(), 1f);
+                highlight(new ArrayList<>());
                 return;
             }
             List<TudeySceneModel.Entry> all = users(from, null);
@@ -571,7 +617,7 @@ final class ReplaceTool extends PanelTool {
             if (!one) {
                 say(preview, all.size() + " " + noun(from, all.size()) + " use " + names(from) + ". They are of different kinds. Press Delete All to remove "
                     + (all.size() == 1 ? "it" : "them") + ", or choose things of one kind to replace them.", false);
-                mark(all, 120f);
+                highlight(all);
                 return;
             }
             List<TudeySceneModel.Entry> users = to == null ? all : users(from, to);
@@ -584,7 +630,7 @@ final class ReplaceTool extends PanelTool {
                 say(preview, users.size() + " " + noun(from, users.size()) + " will change from " + names(from) + " to " + to + ".", false);
                 replaceButton.setEnabled(true);
             }
-            mark(users, 120f);
+            highlight(users);
         }
 
         /** Deletes what step 1 chose (in the scene or in the selection) instead of replacing it: one step to undo. */
