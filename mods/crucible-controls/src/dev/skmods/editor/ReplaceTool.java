@@ -109,48 +109,84 @@ final class ReplaceTool extends PanelTool {
         everywhere.addActionListener(ev -> refreshPreview());
         inSelection.addActionListener(ev -> refreshPreview());
         keep.addActionListener(ev -> refreshPreview());
-        pickFrom = button("Click a thing", () -> pick(this::pickedFrom, pickFromButton()), "Click a thing in the scene: what it uses is what is replaced");
-        pickTo = button("Click a thing", () -> pick(this::pickedTo, pickToButton()), "Click a thing in the scene: what it uses is what it is replaced with");
-        replaceButton = button("Replace", this::replace, "Make the replacement (it can be undone)");
+        pickFrom = Ui.button("Click a thing", Ui.Glyph.SELECT, () -> pick(this::pickedFrom, pickFromButton()), "Click a thing in the scene: what it uses is what is replaced");
+        pickTo = Ui.button("Click a thing", Ui.Glyph.SELECT, () -> pick(this::pickedTo, pickToButton()), "Click a thing in the scene: what it uses is what it is replaced with");
+        replaceButton = Ui.primary("Replace", Ui.Glyph.SWAP, this::replace, "Make the replacement (it can be undone)");
         replaceButton.setEnabled(false);
-        deleteButton = button("Delete all", this::deleteThem, "Delete everything chosen in step 1 from the scene (or from the selection) instead of replacing it. Undo brings it back");
-        deleteButton.setForeground(new java.awt.Color(150, 0, 20));
+        deleteButton = Ui.button("Delete all", Ui.Glyph.TRASH, this::deleteThem, "Delete everything chosen in step 1 from the scene (or from the selection) instead of replacing it. Undo brings it back").danger();
         deleteButton.setEnabled(false);
 
-        JPanel body = new JPanel();
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.add(step("1  Replace this", fromFilter, fromList, 110, pickFrom, button("Use the selection", this::useSelection, "Replace what the selected thing uses: every thing in the scene that uses it, unless step 3 says only in the selection")));
+        JPanel body = Ui.stack(8);
+        body.add(Ui.header(Ui.Glyph.SWAP, Ui.Tone.ACCENT.color(), "Replace", "Swap what things use, everywhere or in the selection.",
+            Ui.icon(Ui.Glyph.EYE, () -> refreshPreview(), "Show what changes: outline the things that would change"),
+            Ui.icon(Ui.Glyph.REFRESH, this::load, "Read what the scene uses again")));
+        body.add(step(1, "Replace this", fromFilter, fromList, 110, pickFrom, Ui.button("Use the selection", Ui.Glyph.SELECT, this::useSelection, "Replace what the selected thing uses: every thing in the scene that uses it, unless step 3 says only in the selection")));
         body.add(toStep());
-        JPanel where = new JPanel();
-        where.setLayout(new BoxLayout(where, BoxLayout.Y_AXIS));
-        where.setBorder(BorderFactory.createTitledBorder("3  Where"));
+        JPanel where = Ui.stack(2);
         where.add(everywhere);
         where.add(inSelection);
         where.add(keep);
-        body.add(where);
-        JPanel acts = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        acts.add(replaceButton);
-        acts.add(deleteButton);
-        JPanel more = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        more.add(button("Show what changes", () -> refreshPreview(), "Outline the things that would change"));
-        more.add(button("Refresh", this::load, "Read what the scene uses again"));
-        acts.setAlignmentX(LEFT_ALIGNMENT);
-        more.setAlignmentX(LEFT_ALIGNMENT);
-        JPanel bottom = new JPanel();
-        bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
-        bottom.add(acts);
-        bottom.add(more);
-        JPanel south = new JPanel(new BorderLayout());
-        south.add(preview, BorderLayout.NORTH);
-        south.add(bottom, BorderLayout.CENTER);
-        south.add(status, BorderLayout.SOUTH);
-        JScrollPane scroll = new JScrollPane(body);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        for (javax.swing.AbstractButton b : new javax.swing.AbstractButton[] {everywhere, inSelection, keep}) {
+            b.setOpaque(false);
+            b.setAlignmentX(LEFT_ALIGNMENT);
+        }
+        body.add(stepCard(3, "Where", where));
+        JPanel south = Ui.stack(4);
+        south.add(preview);
+        south.add(Ui.flow(replaceButton, deleteButton));
+        south.add(status);
+        JScrollPane scroll = Ui.scroll(body);
         scroll.setPreferredSize(new java.awt.Dimension(350, 330));
         add(scroll, BorderLayout.CENTER);
         add(south, BorderLayout.SOUTH);
         for (JLabel l : new JLabel[] {preview, status}) l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+    }
+
+    /** A step: a card with its number in a circle, its title, and what is chosen in it. */
+    private static JPanel stepCard(int n, String title, java.awt.Component content) {
+        Ui.Card c = Ui.card(Ui.Tone.ACCENT.color());
+        JPanel inner = Ui.clear(new JPanel(new BorderLayout(0, 6)));
+        JLabel head = Ui.text(title, Ui.Role.HEADING);
+        head.setIcon(new StepNumber(n));
+        head.setIconTextGap(7);
+        inner.add(head, BorderLayout.NORTH);
+        inner.add(content, BorderLayout.CENTER);
+        c.add(inner, BorderLayout.CENTER);
+        return c;
+    }
+
+    /** The number of a step, white in a filled circle. */
+    private static final class StepNumber implements javax.swing.Icon {
+        private final int n;
+
+        StepNumber(int n) {
+            this.n = n;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 18;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 18;
+        }
+
+        @Override
+        public void paintIcon(java.awt.Component c, java.awt.Graphics g0, int x, int y) {
+            java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setColor(Ui.Tone.ACCENT.color());
+            g.fillOval(x, y, 18, 18);
+            g.setColor(Ui.dark() ? new java.awt.Color(0x1c1e21) : java.awt.Color.WHITE);
+            g.setFont(Ui.font(java.awt.Font.BOLD, 11f));
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            String s = String.valueOf(n);
+            g.drawString(s, x + (18 - fm.stringWidth(s)) / 2, y + (18 + fm.getAscent() - fm.getDescent()) / 2);
+            g.dispose();
+        }
     }
 
     private JButton pickFromButton() {
@@ -162,22 +198,19 @@ final class ReplaceTool extends PanelTool {
     }
 
     private JPanel toStep() {
-        JPanel p = new JPanel(new BorderLayout(0, 2));
-        p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder("2  With this"), BorderFactory.createEmptyBorder(0, 2, 2, 2)));
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        top.add(pickTo);
-        p.add(top, BorderLayout.NORTH);
+        JPanel p = Ui.clear(new JPanel(new BorderLayout(0, 4)));
+        p.add(Ui.flow(pickTo), BorderLayout.NORTH);
+        toHost.setOpaque(false);
         toHost.setPreferredSize(new java.awt.Dimension(320, 240));
         p.add(toHost, BorderLayout.CENTER);
-        p.setAlignmentX(LEFT_ALIGNMENT);
-        return p;
+        return stepCard(2, "With this", p);
     }
 
     private void showHint(String html) {
         toHost.removeAll();
-        JLabel l = new JLabel("<html>" + html + "</html>");
-        l.setForeground(java.awt.Color.GRAY);
-        l.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        JLabel l = Ui.html(html, Ui.Role.MUTED, 260);
+        l.setIcon(Ui.Glyph.ARROW.icon(14, Ui.Tone.NEUTRAL));
+        l.setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
         l.setVerticalAlignment(JLabel.TOP);
         toHost.add(l, BorderLayout.CENTER);
         toHost.revalidate();
@@ -222,20 +255,22 @@ final class ReplaceTool extends PanelTool {
         }
     }
 
-    private JPanel step(String title, JTextField filter, JList<?> list, int height, JButton pick, JButton extra) {
-            JPanel p = new JPanel(new BorderLayout(0, 2));
-            p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder(title), BorderFactory.createEmptyBorder(0, 2, 2, 2)));
-            JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-            top.add(new JLabel("Filter:"));
-            top.add(filter);
-            top.add(pick);
-            if (extra != null) top.add(extra);
+    private JPanel step(int n, String title, JTextField filter, JList<?> list, int height, JButton pick, JButton extra) {
+            JPanel p = Ui.clear(new JPanel(new BorderLayout(0, 4)));
+            JPanel top = Ui.clear(new JPanel(new BorderLayout(6, 0)));
+            top.add(new JLabel(Ui.Glyph.FILTER.icon(14, Ui.Tone.NEUTRAL)), BorderLayout.WEST);
+            filter.setToolTipText("Show only what has this in its name");
+            top.add(filter, BorderLayout.CENTER);
+            JPanel pickers = Ui.flow(pick, extra);
             JScrollPane s = new JScrollPane(list);
             s.setPreferredSize(new java.awt.Dimension(320, height));
-            p.add(top, BorderLayout.NORTH);
+            JPanel north = Ui.stack(4);
+            north.add(top);
+            north.add(pickers);
+            top.setAlignmentX(LEFT_ALIGNMENT);
+            p.add(north, BorderLayout.NORTH);
             p.add(s, BorderLayout.CENTER);
-            p.setAlignmentX(LEFT_ALIGNMENT);
-            return p;
+            return stepCard(n, title, p);
         }
 
         private static void listen(JTextField f, Runnable r) {

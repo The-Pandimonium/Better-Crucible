@@ -18,10 +18,10 @@ final class ToolLayout {
     private static final String NODE = "dev/skmods/crucible-controls";
 
     /** The order of the tools by default: the ones that are shown first, then the others. */
-    static final List<String> DEFAULT_ORDER = List.of("arrow", "selector", "mover", "eyedropper", "wire", "tile_brush", "ground_brush", "wall_brush", "placer", "area_definer", "global_editor", "eraser", "errors", "find",
+    static final List<String> DEFAULT_ORDER = List.of("arrow", "selector", "mover", "eyedropper", "wire", "tile_brush", "ground_brush", "wall_brush", "placer", "area_definer", "global_editor", "eraser", "errors", "walkable", "find",
         "layer_changer", "palette", "notepad", "path_definer", "tags", "lint", "stats", "marks", "measure", "replace");
     /** The tools that are shown by default. */
-    static final Set<String> DEFAULT_VISIBLE = Set.of("arrow", "selector", "mover", "eyedropper", "wire", "tile_brush", "ground_brush", "wall_brush", "placer", "area_definer", "global_editor", "eraser", "errors", "find");
+    static final Set<String> DEFAULT_VISIBLE = Set.of("arrow", "selector", "mover", "eyedropper", "wire", "tile_brush", "ground_brush", "wall_brush", "placer", "area_definer", "global_editor", "eraser", "errors", "walkable", "find");
 
     private static List<String> order;
     private static Set<String> visible;
@@ -62,6 +62,8 @@ final class ToolLayout {
 
     static synchronized boolean visible(String tool) {
         load();
+        // a tool new since the layout was saved (Walkable) is shown when it would be by default, so it is seen; the Tools dialog can hide it
+        if (!order.contains(tool) && DEFAULT_VISIBLE.contains(tool)) return true;
         return visible.contains(tool);
     }
 

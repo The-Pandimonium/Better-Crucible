@@ -1,6 +1,7 @@
 package dev.skmods.editor;
 
 import com.threerings.config.ConfigManager;
+import com.threerings.tudey.config.HandlerConfig;
 import com.threerings.tudey.data.TudeySceneModel;
 import com.threerings.tudey.tools.EditorTool;
 import java.awt.BasicStroke;
@@ -37,6 +38,8 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
@@ -66,13 +69,16 @@ public final class WireTool extends EditorTool {
 
         /** Puts a change in the scene as one undoable step. */
         void apply(WireModel.Change change);
+
+        /** The point the camera looks at {x, y, z}, or null. */
+        default float[] lookAt() {
+            return null;
+        }
     }
 
     private final Host host;
-    private final JLabel title = new JLabel(" ");
-    private final JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-    private final JPanel rows = new JPanel();
-    private final JLabel status = new JLabel(" ");
+    private final JPanel rows = Ui.stack(8);
+    private final Ui.Status status = new Ui.Status();
     private Object sourceKey;
     private Marker preview;
     /** The orange mark on the thing selected as the sender. */
@@ -85,19 +91,8 @@ public final class WireTool extends EditorTool {
         super(editor);
         this.host = host;
         setLayout(new BorderLayout(0, 4));
-        title.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
-        JPanel top = new JPanel(new BorderLayout());
-        top.add(title, BorderLayout.CENTER);
-        top.add(head, BorderLayout.SOUTH);
-        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.add(rows, BorderLayout.NORTH);
-        JScrollPane scroll = new JScrollPane(wrap);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        JScrollPane scroll = Ui.scroll(rows);
         scroll.setPreferredSize(new Dimension(400, 190));
-        status.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
-        add(top, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
         rebuild();
@@ -168,6 +163,25 @@ public final class WireTool extends EditorTool {
         rebuild();
     }
 
+    /** Puts a change in the scene as the tool does (one step to undo); for the checks. */
+    void apply(WireModel.Change c) {
+        host.apply(c);
+    }
+
+    /** How many rule cards the panel shows now; for the checks. */
+    int ruleCards() {
+        return rulesShown;
+    }
+
+    private int rulesShown;
+
+    /** Shows the wiring of a thing, as a click on it does. */
+    void wireFrom(TudeySceneModel.Entry p) {
+        if (p == null || !WireModel.valid(p, _editor.getConfigManager())) return;
+        sourceKey = p.getKey();
+        rebuild();
+    }
+
     /** The scene changed under us (an edit, an undo): the lists show what is there now. */
     @Override
     public void entryUpdated(TudeySceneModel.Entry oldEntry, TudeySceneModel.Entry newEntry) {
@@ -193,7 +207,7 @@ public final class WireTool extends EditorTool {
     }
 
     private void say(String text) {
-        status.setText("<html><body style='width:360px'>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</body></html>");
+        status.say(text, null);
     }
 
     private TudeySceneModel.Entry current() {
@@ -204,44 +218,58 @@ public final class WireTool extends EditorTool {
     }
 
     private static String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return Ui.escape(s);
     }
 
-    // ---- the lists ----
+    // ---- the panel ----
 
     private void rebuild() {
         rows.removeAll();
-        head.removeAll();
+        rulesShown = 0;
         TudeySceneModel.Entry src = current();
         ConfigManager cfg = _editor.getConfigManager();
         TudeySceneModel scene = host.scene();
         List<Rays.Ray> drawn = new ArrayList<>();
         if (src == null || cfg == null || scene == null) {
-            title.setText("<html>Click anything with a tag or a signal to wire from it (a switch, a pressure plate, a handling marker, a trigger, an area ...).</html>");
+            rows.add(Ui.header(Ui.Glyph.WIRE, Ui.Tone.SIGNAL.color(), "Wire", "Join things that send signals to the things they control.", (JComponent[]) new JComponent[0]));
+            rows.add(Ui.empty(Ui.Glyph.SELECT, Ui.Tone.NEUTRAL, "Click something to wire",
+                "A switch, a pressure plate, a gate, a trigger, an area, a handling marker: anything with a tag or a signal."));
+            if (scene != null && cfg != null) rows.add(newLogicCard(scene, cfg));
         } else {
             try {
-                title.setText("<html><b>" + escape(WireModel.describe(src, cfg)) + "</b></html>");
-                List<WireModel.Slot> slots = WireModel.slots(src, cfg);
-                if (slots.isEmpty()) rows.add(note("It sends no signals. Click another thing."));
-                for (WireModel.Slot s : slots) {
-                    rows.add(section(src, s, scene, cfg));
-                    addRays(drawn, src, s, scene, cfg);
-                }
-                if (WireModel.isMarker(src)) head.add(button("New handler...", () -> newHandler(src, scene, cfg), "Make the marker hear another signal, or do something when the scene starts"));
-                addIncoming(drawn, src, scene, cfg);
+                boolean logic = WireModel.logicOf(src, cfg) != null;
+                rows.add(Ui.header(logic ? Ui.Glyph.BOLT : Ui.Glyph.WIRE, Ui.Tone.SIGNAL.color(), WireModel.describe(src, cfg), kindOf(src),
+                    Ui.icon(Ui.Glyph.GO, () -> showTarget(src, cfg, 5f), "Move the camera to it")));
                 rows.add(inputs(src, scene, cfg));
+                List<WireModel.Slot> slots = WireModel.slots(src, cfg);
+                // a handler's signals are shown in its rule (Logic); the other slots are what it sends
+                List<WireModel.Slot> sends = new ArrayList<>();
+                for (WireModel.Slot s : slots) if (!(logic && s instanceof WireModel.HandlerSlot)) sends.add(s);
+                if (!sends.isEmpty() || !logic) rows.add(Ui.section("Sends", sends.isEmpty() ? null : String.valueOf(sends.size())));
+                if (sends.isEmpty() && !logic) rows.add(Ui.wrap("It sends no signals. Click another thing.", Ui.Role.MUTED, 300));
+                for (WireModel.Slot s : sends) rows.add(section(src, s, scene, cfg));
+                for (WireModel.Slot s : slots) addRays(drawn, src, s, scene, cfg);
+                if (logic) logic(src, scene, cfg, slots);
+                addIncoming(drawn, src, scene, cfg);
             } catch (RuntimeException ex) {
                 System.err.println("[editor] the wire list failed: " + ex);
                 ex.printStackTrace();
-                rows.add(note("Could not read this: " + ex));
+                rows.add(Ui.item(Ui.Glyph.ERROR, Ui.Tone.ERROR, "Could not read this", new JComponent[] {Ui.wrap(String.valueOf(ex), Ui.Role.SMALL, 280)}));
             }
         }
         showRays(src, drawn, scene, cfg);
         markSelected(src, cfg);
         rows.revalidate();
         rows.repaint();
-        head.revalidate();
-        head.repaint();
+    }
+
+    /** What sort of thing it is: the folder of its configuration ("Dynamic/Door"), or its kind. */
+    private static String kindOf(TudeySceneModel.Entry e) {
+        com.threerings.config.ConfigReference<?> r = WireModel.ref(e);
+        String n = r == null ? null : r.getName();
+        if (n == null) return null;
+        int i = n.lastIndexOf('/');
+        return i > 0 ? n.substring(0, i) : null;
     }
 
     /** An orange mark on the selected thing, for as long as it is selected. */
@@ -259,76 +287,105 @@ public final class WireTool extends EditorTool {
         }
     }
 
-    private JLabel note(String text) {
-        JLabel l = new JLabel("<html><body style='width:360px'>" + escape(text) + "</body></html>");
-        l.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
-        l.setAlignmentX(LEFT_ALIGNMENT);
-        return l;
-    }
-
-    private static JButton button(String text, Runnable action, String tip) {
-        JButton b = new JButton(text);
-        b.setMargin(new Insets(1, 6, 1, 6));
-        b.setToolTipText(tip);
-        b.addActionListener(ev -> action.run());
-        return b;
-    }
-
+    /** One place a thing sends from: its connections, each a line, and what can be done with them. */
     private JPanel section(final TudeySceneModel.Entry src, final WireModel.Slot slot, final TudeySceneModel scene, final ConfigManager cfg) {
-        JPanel box = new JPanel();
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(3, 2, 3, 2), BorderFactory.createTitledBorder(slot.title())));
+        Ui.Card card = Ui.card(slot.editable() ? Ui.Tone.SIGNAL.color() : Ui.Tone.NEUTRAL.color());
+        JPanel body = Ui.stack(4);
+        Ui.Text title = Ui.text(slot.title(), Ui.Role.HEADING);
+        title.setIcon(Ui.Glyph.OUT.icon(13, Ui.Tone.SIGNAL));
+        body.add(slot.editable() ? title : Ui.flow(title, Ui.chip("fixed in its configuration", Ui.Tone.NEUTRAL)));
         List<WireModel.Link> links = slot.links(scene, cfg);
         String other = slot.other(scene, cfg);
-        if (other != null) box.add(note("It " + other + "."));
-        if (links.isEmpty() && slot.editable()) box.add(note("Not connected."));
+        if (other != null) body.add(Ui.wrap("It " + other + ".", Ui.Role.SMALL, 280));
+        if (links.isEmpty() && slot.editable()) body.add(Ui.text("Not connected yet.", Ui.Role.MUTED));
         boolean relayed = false;
         for (WireModel.Link l : links) {
-            box.add(linkRow(src, slot, l, scene, cfg));
+            body.add(linkRow(src, slot, l, scene, cfg));
             if (l.via != null) relayed = true;
         }
         if (slot.editable()) {
-            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-            buttons.add(button("New connection...", () -> connect(slot, null, null), "Wire this to one or more things"));
-            buttons.add(button("Pick in the scene", () -> pick(slot, null), "Click the thing to wire this to; everything that can be wired to is lit up"));
-            if (relayed) buttons.add(button("Simplify", () -> done(WireModel.simplify(scene, cfg, slot)), "Write the connections the shortest way: a path through a marker that sends one signal becomes a direct connection and the marker goes"));
-            if (slot.removable()) {
-                buttons.add(button("Remove handler", () -> {
-                    WireModel.Change c = new WireModel.Change();
-                    WireModel.removeHandler(scene, cfg, c, src, (WireModel.HandlerSlot) slot);
-                    done(c);
-                }, "Take this handler away from the marker"));
-            }
-            buttons.setAlignmentX(LEFT_ALIGNMENT);
-            box.add(buttons);
+            List<java.awt.Component> acts = new ArrayList<>();
+            acts.add(Ui.button("Connect", Ui.Glyph.PLUS, () -> connect(slot, null, null), "Wire this to one or more things"));
+            acts.add(Ui.button("Pick in scene", Ui.Glyph.SELECT, () -> pick(slot, null), "Click the thing to wire this to; everything that can be wired to is lit up"));
+            if (relayed) acts.add(Ui.button("Simplify", Ui.Glyph.SWAP, () -> done(WireModel.simplify(scene, cfg, slot)), "Write the connections the shortest way: a path through a marker that sends one signal becomes a direct connection and the marker goes"));
+            if (slot.removable()) acts.add(Ui.button("Remove", Ui.Glyph.TRASH, () -> {
+                WireModel.Change c = new WireModel.Change();
+                WireModel.removeHandler(scene, cfg, c, src, (WireModel.HandlerSlot) slot);
+                done(c);
+            }, "Take this handler away from the marker").danger());
+            body.add(Ui.flow(acts.toArray(new java.awt.Component[0])));
         }
-        box.setAlignmentX(LEFT_ALIGNMENT);
-        return box;
+        card.add(body, BorderLayout.CENTER);
+        return card;
     }
 
+    /** One connection: the signal, where it goes (with the tag), its timer and the marker it passes through, and buttons for it. */
     private JPanel linkRow(final TudeySceneModel.Entry src, final WireModel.Slot slot, final WireModel.Link link, final TudeySceneModel scene, final ConfigManager cfg) {
-        JPanel row = new JPanel(new BorderLayout(4, 0));
-        row.setBorder(BorderFactory.createEmptyBorder(1, 2, 1, 2));
+        JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
         final List<TudeySceneModel.Entry> hit = targets(scene, cfg, link.hop.tag, src);
-        String to;
-        if (hit.isEmpty()) to = "<font color='#b00000'>nothing has the tag " + escape(link.hop.tag) + "</font>";
-        else to = escape(WireModel.describe(hit.get(0), cfg)) + (hit.size() > 1 ? " <i>and " + (hit.size() - 1) + " more</i>" : "") + " <font color='#707070'>[" + escape(link.hop.tag) + "]</font>";
-        String via = "";
-        if (link.via != null) via = "<br><i><font color='#505050'>through " + escape(link.via) + (link.sharedWith > 0 ? "; shared with " + link.sharedWith + " other" + (link.sharedWith == 1 ? "" : "s") + ": changing it changes them" : "") + "</font></i>";
-        JLabel label = new JLabel("<html><body style='width:250px'><b>" + escape(link.hop.signal) + "</b> &rarr; " + to + via + "</body></html>");
-        row.add(label, BorderLayout.CENTER);
-        JPanel b = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
-        if (slot.editable()) {
-            b.add(button("Edit", () -> connect(slot, link, null), "Change this connection"));
-            b.add(button("Remove", () -> done(WireModel.remove(scene, cfg, slot, link)), "Take this connection away (what is no longer needed goes with it)"));
+        JPanel left = Ui.stack(2);
+        JLabel arrow = new JLabel(Ui.Glyph.ARROW.icon(12, Ui.Tone.NEUTRAL));
+        Ui.Text to = hit.isEmpty() ? Ui.text("nothing has this tag", Ui.Role.BODY).tone(Ui.Tone.ERROR.color())
+            : Ui.text(WireModel.describe(hit.get(0), cfg) + (hit.size() > 1 ? "  +" + (hit.size() - 1) : ""), Ui.Role.BODY);
+        left.add(Ui.flow(Ui.chip(link.hop.signal, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL), arrow, to));
+        left.add(Ui.flow(Ui.chip(link.hop.tag, hit.isEmpty() ? Ui.Tone.ERROR : Ui.Tone.TAG, Ui.Glyph.TAG),
+            link.hop.timed() ? Ui.chip(link.hop.timerText(), Ui.Tone.TIMER, Ui.Glyph.TIMER) : null));
+        if (link.via != null) {
+            Ui.Text via = Ui.wrap("through " + link.via + (link.sharedWith > 0 ? "; shared with " + link.sharedWith + " other" + (link.sharedWith == 1 ? "" : "s") + " (changing it changes them)" : ""), Ui.Role.SMALL, 220);
+            via.setIcon(Ui.Glyph.MARKER.icon(11, Ui.Tone.NEUTRAL));
+            left.add(via);
         }
-        JButton show = button("Show", () -> showTarget(hit.get(0), cfg, 5f), "Move the camera to the thing this goes to");
+        row.add(left, BorderLayout.CENTER);
+        List<JComponent> acts = new ArrayList<>();
+        Ui.Flat show = Ui.icon(Ui.Glyph.GO, () -> showTarget(hit.get(0), cfg, 5f), "Move the camera to the thing this goes to");
         show.setEnabled(!hit.isEmpty());
-        b.add(show);
-        row.add(b, BorderLayout.EAST);
+        acts.add(show);
+        if (slot.editable()) {
+            acts.add(Ui.icon(Ui.Glyph.EDIT, () -> connect(slot, link, null), "Change this connection"));
+            final Ui.Flat timer = Ui.icon(Ui.Glyph.TIMER, null, link.hop.timed() ? "Timer: " + link.hop.timerText() + " (change it or take it away)" : "Add a timer: send this signal some time after, not at once");
+            timer.addActionListener(ev -> {
+                if (!link.hop.timed()) {
+                    int[] t = askTimer(1000, 0);
+                    if (t != null) done(WireModel.timer(scene, cfg, slot, link, t[0], t[1]));
+                    return;
+                }
+                javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+                javax.swing.JMenuItem change = new javax.swing.JMenuItem("Change the timer...");
+                change.addActionListener(e2 -> {
+                    int[] t = askTimer(link.hop.delay, link.hop.variance);
+                    if (t != null) done(WireModel.timer(scene, cfg, slot, link, t[0], t[1]));
+                });
+                javax.swing.JMenuItem off = new javax.swing.JMenuItem("Send it at once (no timer)");
+                off.addActionListener(e2 -> done(WireModel.timer(scene, cfg, slot, link, 0, 0)));
+                m.add(change);
+                m.add(off);
+                m.show(timer, 0, timer.getHeight());
+            });
+            acts.add(timer);
+            acts.add(Ui.icon(Ui.Glyph.TRASH, () -> done(WireModel.remove(scene, cfg, slot, link)), "Take this connection away (what is no longer needed goes with it)").danger());
+        }
+        row.add(Ui.actions(acts.toArray(new JComponent[0])), BorderLayout.EAST);
         row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height + 4));
         return row;
+    }
+
+    /** Asks for a timer (seconds on the screen, milliseconds in the answer): {delay, variance}, or null when cancelled. */
+    private int[] askTimer(int delay, int variance) {
+        JSpinner d = new JSpinner(new SpinnerNumberModel(delay / 1000.0, 0.0, 3600.0, 0.1));
+        JSpinner v = new JSpinner(new SpinnerNumberModel(variance / 1000.0, 0.0, 3600.0, 0.1));
+        JPanel p = new JPanel(new java.awt.GridLayout(0, 2, 6, 4));
+        p.add(new JLabel("Send it after (seconds):"));
+        p.add(d);
+        p.add(new JLabel("and up to this much later (seconds):"));
+        p.add(v);
+        int answer = JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), p, "Timer", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return null;
+        return new int[]{(int) Math.round(((Number) d.getValue()).doubleValue() * 1000), (int) Math.round(((Number) v.getValue()).doubleValue() * 1000)};
+    }
+
+    /** How high a thing is in the world (the height of the elevation step it stands at; areas take the one of the tile under them). */
+    private float zOf(TudeySceneModel.Entry e, TudeySceneModel scene, ConfigManager cfg) {
+        return com.threerings.tudey.util.TudeySceneMetrics.getTileZ(WireModel.elevationOf(scene, e, cfg, _editor.getGrid().getElevation()));
     }
 
     /** What answers to a tag: props, tiles, areas ..., not the sender itself. */
@@ -343,39 +400,384 @@ public final class WireTool extends EditorTool {
 
     /** What the clicked thing itself answers to, and who sends to it: the other half of the wiring. */
     private JPanel inputs(TudeySceneModel.Entry p, TudeySceneModel scene, ConfigManager cfg) {
-        JPanel box = new JPanel();
-        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        Ui.Card card = Ui.card(Ui.Tone.TAG.color());
+        JPanel body = Ui.stack(4);
+        Ui.Text head = Ui.text("Answers to", Ui.Role.HEADING);
+        head.setIcon(Ui.Glyph.IN.icon(13, Ui.Tone.TAG));
+        body.add(head);
         String tag = WireModel.tagOf(p, cfg);
         Set<String> signals = WireModel.signalsOf(p, cfg);
-        StringBuilder sb = new StringBuilder();
-        if (tag == null) sb.append(WireModel.tagControl(p, cfg) != null ? "It has no tag yet: wiring something to it gives it one." : "It has no tag, so nothing can be wired to it.");
-        else sb.append("Answers to the tag ").append(tag).append(signals.isEmpty() ? "." : ", reacts to: " + String.join(", ", signals) + ".");
-        box.add(note(sb.toString()));
+        if (tag == null) {
+            body.add(Ui.wrap(WireModel.tagControl(p, cfg) != null ? "No tag yet: wiring something to it gives it one." : "It has no tag, so nothing can be wired to it.", Ui.Role.MUTED, 280));
+        }
+        // who sends to the tag, and with which signals
+        List<Object[]> senders = new ArrayList<>();
+        Set<String> heard = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (tag != null) {
-            int n = 0;
             for (TudeySceneModel.Entry s : scene.getEntries()) {
                 if (!WireModel.hasConfig(s) || s.getKey().equals(p.getKey())) continue;
                 for (WireModel.Slot slot : WireModel.slots(s, cfg)) {
                     for (WireModel.Hop h : slot.sends(scene, cfg)) {
                         if (tag.equals(h.tag)) {
-                            box.add(note("Heard from " + WireModel.describe(s, cfg) + " (" + slot.title() + "): " + h.signal));
-                            n++;
+                            senders.add(new Object[] {s, slot, h});
+                            heard.add(h.signal);
                         }
                     }
                 }
             }
-            if (n == 0) box.add(note("Nothing sends to it yet."));
         }
-        box.setAlignmentX(LEFT_ALIGNMENT);
-        return box;
+        if (tag != null) {
+            List<java.awt.Component> chips = new ArrayList<>();
+            chips.add(Ui.chip(tag, Ui.Tone.TAG, Ui.Glyph.TAG));
+            for (String s : signals) {
+                boolean sent = heard.contains(s) || ServerSignals.sent(s);
+                Ui.Chip c = Ui.chip(s, sent ? Ui.Tone.SIGNAL : Ui.Tone.WARNING, Ui.Glyph.SIGNAL);
+                c.setToolTipText(sent ? "It reacts to " + s + ", and something sends it" : "It reacts to " + s + ", but nothing sends it yet");
+                chips.add(c);
+            }
+            body.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
+            boolean fromGame = false;
+            for (String s : signals) if (ServerSignals.sent(s)) fromGame = true;
+            if (senders.isEmpty()) body.add(Ui.wrap(fromGame ? "Nothing in the level sends to it; the game sends the signals it reacts to itself (a control point's capture, say)." : "Nothing sends to it yet.", Ui.Role.MUTED, 280));
+            else body.add(Ui.text("Heard from", Ui.Role.SMALL));
+            int n = 0;
+            for (Object[] o : senders) {
+                if (++n > 30) {
+                    body.add(Ui.text("... and " + (senders.size() - 30) + " more", Ui.Role.MUTED));
+                    break;
+                }
+                final TudeySceneModel.Entry s = (TudeySceneModel.Entry) o[0];
+                WireModel.Slot slot = (WireModel.Slot) o[1];
+                WireModel.Hop h = (WireModel.Hop) o[2];
+                JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
+                JPanel left = Ui.stack(1);
+                left.add(Ui.flow(Ui.chip(h.signal, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL), Ui.text(WireModel.describe(s, cfg), Ui.Role.BODY),
+                    h.timed() ? Ui.chip(h.timerText(), Ui.Tone.TIMER, Ui.Glyph.TIMER) : null));
+                left.add(Ui.text(slot.title(), Ui.Role.SMALL));
+                row.add(left, BorderLayout.CENTER);
+                row.add(Ui.actions(Ui.icon(Ui.Glyph.GO, () -> showTarget(s, cfg, 5f), "Move the camera to it"),
+                    Ui.icon(Ui.Glyph.WIRE, () -> {
+                        sourceKey = s.getKey();
+                        _editor.setSelection(s);
+                        rebuild();
+                    }, "Show its wiring instead")), BorderLayout.EAST);
+                row.setAlignmentX(LEFT_ALIGNMENT);
+                body.add(row);
+            }
+        }
+        card.add(body, BorderLayout.CENTER);
+        return card;
+    }
+
+    // ---- logic: what a handling marker does, as rules ----
+
+    /** The rules of a thing that has handlers: "When ... [if ...] do ...", each to change, copy, move or take away; and a way to add one. */
+    private void logic(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, List<WireModel.Slot> slots) {
+        final HandlerConfig[] all = WireModel.logicOf(src, cfg);
+        Ui.Flat add = Ui.primary("Add rule", Ui.Glyph.PLUS, null, "Make it do something when something happens");
+        add.addActionListener(ev -> addRuleMenu(src, scene, cfg, add));
+        JPanel head = Ui.clear(new JPanel(new BorderLayout()));
+        head.add(Ui.section("Logic", all.length == 0 ? null : String.valueOf(all.length)), BorderLayout.CENTER);
+        head.add(add, BorderLayout.EAST);
+        head.setAlignmentX(LEFT_ALIGNMENT);
+        rows.add(head);
+        if (all.length == 0) {
+            rows.add(Ui.empty(Ui.Glyph.BOLT, Ui.Tone.NEUTRAL, "No rules yet", "A rule says what to do when something happens: when it hears a signal, when the level starts, every few seconds, when a player steps in ..."));
+            return;
+        }
+        for (int i = 0; i < all.length; i++) rows.add(rule(src, scene, cfg, all, i, slots));
+        rulesShown = all.length;
+    }
+
+    private JPanel rule(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, HandlerConfig[] all, int i, List<WireModel.Slot> slots) {
+        HandlerConfig h = all[i];
+        Ui.Card card = Ui.card(Ui.Tone.ACCENT.color());
+        JPanel body = Ui.stack(3);
+        Ui.Text when = Ui.wrap(Logic.when(h), Ui.Role.HEADING, 230);
+        when.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
+        body.add(when);
+        String only = Logic.only(h);
+        if (only != null) body.add(line(0, Logic.Kind.IF, "only for " + only));
+        List<Logic.Line> lines = Logic.does(Logic.action(h));
+        int shown = 0;
+        for (Logic.Line l : lines) {
+            if (++shown > 14) {
+                body.add(Ui.text("... " + (lines.size() - 14) + " more steps", Ui.Role.MUTED));
+                break;
+            }
+            body.add(line(l.depth, l.kind, l.text));
+        }
+        card.add(body, BorderLayout.CENTER);
+        final int at = i;
+        List<JComponent> acts = new ArrayList<>();
+        acts.add(Ui.icon(Ui.Glyph.EDIT, () -> editRule(src, scene, cfg, all, at, false), "Change this rule"));
+        for (WireModel.Slot s : slots) if (s instanceof WireModel.HandlerSlot && ((WireModel.HandlerSlot) s).index == at) {
+            final WireModel.Slot slot = s;
+            acts.add(0, Ui.icon(Ui.Glyph.LINK, () -> pick(slot, null), "Make this rule send a signal to something: click it in the scene"));
+        }
+        acts.add(Ui.icon(Ui.Glyph.NOTE_PAD, () -> {
+            List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
+            next.add(at + 1, (HandlerConfig) all[at].clone());
+            done(WireModel.setHandlers(scene, cfg, src, next.toArray(new HandlerConfig[0]), "copied a rule"));
+        }, "Make a copy of this rule"));
+        if (i > 0) acts.add(Ui.icon(Ui.Glyph.CHEVRON_DOWN, () -> move(src, scene, cfg, all, at, -1), "Move it up (rules run in this order)"));
+        acts.add(Ui.icon(Ui.Glyph.TRASH, () -> {
+            List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
+            next.remove(at);
+            done(WireModel.setHandlers(scene, cfg, src, next.toArray(new HandlerConfig[0]), "removed a rule"));
+        }, "Take this rule away").danger());
+        // the up button points up
+        for (JComponent c : acts) if (c.getToolTipText() != null && c.getToolTipText().startsWith("Move it up")) ((Ui.Flat) c).setIcon(new Flipped(Ui.Glyph.CHEVRON_DOWN.icon(13, Ui.Tone.ACCENT)));
+        card.add(Ui.actions(acts.toArray(new JComponent[0])), BorderLayout.EAST);
+        return card;
+    }
+
+    private void move(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, HandlerConfig[] all, int at, int by) {
+        int to = at + by;
+        if (to < 0 || to >= all.length) return;
+        HandlerConfig[] next = all.clone();
+        next[at] = all[to];
+        next[to] = all[at];
+        done(WireModel.setHandlers(scene, cfg, src, next, "moved a rule"));
+    }
+
+    /** An icon turned upside down. */
+    private static final class Flipped implements javax.swing.Icon {
+        private final javax.swing.Icon icon;
+
+        Flipped(javax.swing.Icon icon) {
+            this.icon = icon;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return icon.getIconWidth();
+        }
+
+        @Override
+        public int getIconHeight() {
+            return icon.getIconHeight();
+        }
+
+        @Override
+        public void paintIcon(Component c, java.awt.Graphics g0, int x, int y) {
+            Graphics2D g = (Graphics2D) g0.create();
+            g.translate(x, y + icon.getIconHeight());
+            g.scale(1, -1);
+            icon.paintIcon(c, g, 0, 0);
+            g.dispose();
+        }
+    }
+
+    /** One step of a rule: indented by how deep it is, with an icon for what it is. */
+    private static JComponent line(int depth, Logic.Kind kind, String text) {
+        Ui.Glyph g;
+        Ui.Tone t;
+        switch (kind) {
+            case IF:
+                g = Ui.Glyph.FILTER;
+                t = Ui.Tone.PINK;
+                break;
+            case ELSE:
+                g = Ui.Glyph.SWAP;
+                t = Ui.Tone.PINK;
+                break;
+            case WAIT:
+                g = Ui.Glyph.TIMER;
+                t = Ui.Tone.TIMER;
+                break;
+            case SIGNAL:
+                g = Ui.Glyph.SIGNAL;
+                t = Ui.Tone.SIGNAL;
+                break;
+            case SPAWN:
+                g = Ui.Glyph.SPAWN;
+                t = Ui.Tone.OK;
+                break;
+            case VARIABLE:
+                g = Ui.Glyph.VARIABLE;
+                t = Ui.Tone.NOTE;
+                break;
+            case HARM:
+                g = Ui.Glyph.SWORD;
+                t = Ui.Tone.ERROR;
+                break;
+            case RANDOM:
+                g = Ui.Glyph.DICE;
+                t = Ui.Tone.TAG;
+                break;
+            default:
+                g = Ui.Glyph.PLAY;
+                t = Ui.Tone.NEUTRAL;
+        }
+        Ui.Text l = Ui.wrap(text, Ui.Role.BODY, Math.max(120, 230 - depth * 14));
+        l.setIcon(g.icon(12, t));
+        l.setBorder(BorderFactory.createEmptyBorder(0, 4 + depth * 14, 0, 0));
+        return l;
+    }
+
+    /** The kinds of rule there are to start from, by what they wait for; only those the level's type allows are offered. */
+    private void addRuleMenu(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, Component under) {
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        Object[][] kinds = {
+            {"When it receives a signal...", HandlerConfig.Signal.class, Ui.Glyph.SIGNAL},
+            {"When the level starts", HandlerConfig.Startup.class, Ui.Glyph.PLAY},
+            {"Every few seconds", HandlerConfig.Timer.class, Ui.Glyph.TIMER},
+            {"When something enters it", HandlerConfig.IntersectionStart.class, Ui.Glyph.IN},
+            {"When something leaves it", HandlerConfig.IntersectionStop.class, Ui.Glyph.OUT},
+            {"While something touches it", HandlerConfig.Intersection.class, Ui.Glyph.AREA},
+            {"The first time something enters it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection.class, Ui.Glyph.FLAG},
+            {"When something stays in it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.IdleIntersection.class, Ui.Glyph.STOP},
+            {"When a variable changes", HandlerConfig.VariableChanged.class, Ui.Glyph.VARIABLE},
+            {"When it is hit", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.Damage.class, Ui.Glyph.SWORD},
+            {"When its health changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.HealthChanged.class, Ui.Glyph.HEART},
+            {"When a trap changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.TrapState.class, Ui.Glyph.WARNING},
+            {"When a signal starts", HandlerConfig.SignalStart.class, Ui.Glyph.SIGNAL},
+            {"When a signal stops", HandlerConfig.SignalStop.class, Ui.Glyph.SIGNAL},
+        };
+        com.google.common.base.Predicate<Class<?>> allowed = _editor.getTypeFilter();
+        for (Object[] k : kinds) {
+            Class<?> type = (Class<?>) k[1];
+            if (allowed != null && !allowed.apply(type)) continue;
+            javax.swing.JMenuItem item = new javax.swing.JMenuItem((String) k[0], ((Ui.Glyph) k[2]).icon(14, Ui.Tone.ACCENT));
+            item.addActionListener(ev -> {
+                HandlerConfig h;
+                try {
+                    h = (HandlerConfig) type.getDeclaredConstructor().newInstance();
+                } catch (ReflectiveOperationException ex) {
+                    say("Could not make that rule: " + ex);
+                    return;
+                }
+                if (h instanceof HandlerConfig.Signal) {
+                    String name = askSignal(scene, cfg);
+                    if (name == null) return;
+                    ((HandlerConfig.Signal) h).name = name;
+                }
+                if (h instanceof HandlerConfig.Timer) ((HandlerConfig.Timer) h).interval = 5f;
+                if (h instanceof HandlerConfig.ActionHandlerConfig) ((HandlerConfig.ActionHandlerConfig) h).action = WireModel.emptyAction();
+                HandlerConfig[] all = WireModel.logicOf(src, cfg);
+                HandlerConfig[] next = java.util.Arrays.copyOf(all, all.length + 1);
+                next[all.length] = h;
+                editRule(src, scene, cfg, next, all.length, true);
+            });
+            m.add(item);
+        }
+        m.show(under, 0, under.getHeight());
+    }
+
+    /** The name of a signal for a new rule: one of those in the scene, or a new one. */
+    private String askSignal(TudeySceneModel scene, ConfigManager cfg) {
+        Set<String> known = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            known.addAll(WireModel.signalsInScene(scene, cfg));
+        } catch (RuntimeException ignored) {
+            // a list to choose from is a help, not a need
+        }
+        JComboBox<String> box = new JComboBox<>(known.toArray(new String[0]));
+        box.setEditable(true);
+        box.setSelectedItem(known.isEmpty() ? "go" : known.iterator().next());
+        JPanel p = new JPanel(new BorderLayout(0, 4));
+        p.add(new JLabel("The signal it waits for (pick one the scene uses, or type a new one):"), BorderLayout.NORTH);
+        p.add(box, BorderLayout.CENTER);
+        int answer = JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), p, "When it receives a signal", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return null;
+        Object v = box.getEditor().getItem();
+        String s = v == null ? "" : v.toString().trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    /**
+     * Opens a rule in the game's own property editor (the one the editor's tools use, so it offers what this kind of level allows, and nothing else),
+     * with the rule in words above it, kept up to date as it is changed. Save puts it in the scene as one step to undo.
+     */
+    private void editRule(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, HandlerConfig[] all, int at, boolean isNew) {
+        final HandlerConfig rule = (HandlerConfig) all[at].clone();
+        JDialog d = new JDialog(SwingUtilities.getWindowAncestor(this), isNew ? "New rule" : "Change rule", java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        final boolean[] ok = {false};
+        d.setContentPane(ruleEditor(rule, isNew, () -> {
+            ok[0] = true;
+            d.dispose();
+        }, d::dispose));
+        d.setSize(560, 640);
+        d.setLocationRelativeTo(SwingUtilities.getWindowAncestor(this));
+        d.setVisible(true);
+        if (!ok[0]) return;
+        HandlerConfig[] next = all.clone();
+        next[at] = rule;
+        done(WireModel.setHandlers(scene, cfg, src, next, (isNew ? "added the rule: " : "changed the rule: ") + Logic.when(rule).toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    /** What the rule window holds: the rule in words (kept up to date), the game's property editor on it, and Cancel and Save. */
+    JPanel ruleEditor(final HandlerConfig rule, boolean isNew, Runnable save, Runnable cancel) {
+        JPanel words = Ui.stack(3);
+        Runnable show = () -> {
+            words.removeAll();
+            Ui.Text w = Ui.wrap(Logic.when(rule), Ui.Role.HEADING, 420);
+            w.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
+            words.add(w);
+            String only = Logic.only(rule);
+            if (only != null) words.add(line(0, Logic.Kind.IF, "only for " + only));
+            for (Logic.Line l : Logic.does(Logic.action(rule))) words.add(line(l.depth, l.kind, l.text));
+            words.revalidate();
+            words.repaint();
+        };
+        show.run();
+        com.threerings.editor.swing.EditorPanel panel = new com.threerings.editor.swing.EditorPanel(_editor);
+        panel.setObject(rule);
+        panel.addChangeListener(ev -> SwingUtilities.invokeLater(show));
+        Ui.Card preview = Ui.card(Ui.Tone.ACCENT.color());
+        preview.add(words, BorderLayout.CENTER);
+        JPanel north = Ui.stack(6);
+        north.add(Ui.header(Ui.Glyph.BOLT, Ui.Tone.ACCENT.color(), isNew ? "New rule" : "Change rule",
+            "Pick what it does below: Conditional for \"if ... then\", Compound for several steps, Delayed to wait. Only what this kind of level allows is offered.", (JComponent[]) new JComponent[0]));
+        north.add(preview);
+        JPanel root = new JPanel(new BorderLayout(0, 8));
+        root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        root.add(north, BorderLayout.NORTH);
+        JScrollPane sp = new JScrollPane(panel);
+        sp.getVerticalScrollBar().setUnitIncrement(16);
+        root.add(sp, BorderLayout.CENTER);
+        JPanel south = Ui.clear(new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0)));
+        south.add(Ui.button("Cancel", null, cancel, "Leave it as it was"));
+        south.add(Ui.primary(isNew ? "Add rule" : "Save", Ui.Glyph.CHECK, save, "Put the rule in the scene (Undo takes it back)"));
+        root.add(south, BorderLayout.SOUTH);
+        return root;
+    }
+
+    /** Where to start when nothing is chosen: a new handling marker (a place for logic) where the camera looks. */
+    private JPanel newLogicCard(TudeySceneModel scene, ConfigManager cfg) {
+        Ui.Card card = Ui.card(Ui.Tone.ACCENT.color());
+        JPanel body = Ui.stack(4);
+        Ui.Text t = Ui.text("Logic for PvE levels", Ui.Role.HEADING);
+        t.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
+        body.add(t);
+        body.add(Ui.wrap("A logic marker holds rules: when something happens (a signal, the level starting, a player stepping in, a timer), it checks conditions and does things (sends signals, spawns, sets variables, waits).", Ui.Role.MUTED, 280));
+        body.add(Ui.flow(Ui.button("New logic marker", Ui.Glyph.PLUS, () -> {
+            float[] at = host.lookAt();
+            if (at == null) {
+                say("The camera cannot be read; click a handling marker instead.");
+                return;
+            }
+            WireModel.Change c = WireModel.newLogicMarker(scene, cfg, at[0], at[1], at[2]);
+            host.apply(c);
+            say(String.join("; ", c.notes) + ".");
+            List<TudeySceneModel.Entry> made = WireModel.tagged(scene, cfg, c.tag);
+            if (!made.isEmpty()) {
+                sourceKey = made.get(0).getKey();
+                _editor.setSelection(made.get(0));
+            }
+            rebuild();
+        }, "Place a handling marker where the camera looks, and show its rules")));
+        card.add(body, BorderLayout.CENTER);
+        return card;
     }
 
     private void showTarget(TudeySceneModel.Entry target, ConfigManager cfg, float seconds) {
         float[] b = WireModel.bounds(target, cfg);
-        host.moveCameraTo((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ((int) b[4]));
+        int step = WireModel.elevationOf(host.scene(), target, cfg, _editor.getGrid().getElevation());
+        host.moveCameraTo((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         if (preview == null) preview = new Marker(_editor, 0.1f, 0.9f, 0.2f);
-        preview.show(b[0], b[1], b[2], b[3], (int) b[4], seconds);
+        preview.show(b[0], b[1], b[2], b[3], step, seconds);
     }
 
     private void done(WireModel.Change c) {
@@ -400,13 +802,14 @@ public final class WireTool extends EditorTool {
     /** The rays of one slot: from the thing to each thing it signals; through a marker, to the marker and from there on. */
     private void addRays(List<Rays.Ray> into, TudeySceneModel.Entry src, WireModel.Slot slot, TudeySceneModel scene, ConfigManager cfg) {
         float[] from = centre(src, cfg);
+        final float base = zOf(src, scene, cfg); // the rays are drawn from the height of the thing selected, each end at its own height
         TudeySceneModel.Entry via = slot.relay(scene, cfg);
         boolean toMarker = false;
         for (WireModel.Link l : slot.links(scene, cfg)) {
             float[] start = from;
             if (l.via != null && via != null) {
                 float[] m = centre(via, cfg);
-                if (!toMarker) into.add(new Rays.Ray(from[0], from[1], m[0], m[1], CYAN[0], CYAN[1], CYAN[2], true));
+                if (!toMarker) into.add(new Rays.Ray(from[0], from[1], m[0], m[1], CYAN[0], CYAN[1], CYAN[2], true).between(0f, zOf(via, scene, cfg) - base));
                 toMarker = true;
                 start = m;
             }
@@ -414,7 +817,8 @@ public final class WireTool extends EditorTool {
             for (TudeySceneModel.Entry t : targets(scene, cfg, l.hop.tag, src)) {
                 if (++drawnTargets > 40) break; // a floor of trap tiles shares one tag: the first forty are enough to see where it is
                 float[] to = centre(t, cfg);
-                into.add(new Rays.Ray(start[0], start[1], to[0], to[1], ORANGE[0], ORANGE[1], ORANGE[2], true));
+                float startZ = l.via != null && via != null ? zOf(via, scene, cfg) - base : 0f;
+                into.add(new Rays.Ray(start[0], start[1], to[0], to[1], ORANGE[0], ORANGE[1], ORANGE[2], true).between(startZ, zOf(t, scene, cfg) - base));
             }
         }
     }
@@ -430,7 +834,7 @@ public final class WireTool extends EditorTool {
             for (WireModel.Slot slot : WireModel.slots(s, cfg)) for (WireModel.Hop h : slot.sends(scene, cfg)) if (tag.equals(h.tag)) sends = true;
             if (!sends) continue;
             float[] from = centre(s, cfg);
-            into.add(new Rays.Ray(from[0], from[1], to[0], to[1], CYAN[0], CYAN[1], CYAN[2], true));
+            into.add(new Rays.Ray(from[0], from[1], to[0], to[1], CYAN[0], CYAN[1], CYAN[2], true).between(zOf(s, scene, cfg) - zOf(dst, scene, cfg), 0f));
         }
     }
 
@@ -453,13 +857,14 @@ public final class WireTool extends EditorTool {
             for (TudeySceneModel.Entry e : scene.getEntries()) {
                 if (!WireModel.valid(e, cfg)) continue;
                 float[] b = WireModel.bounds(e, cfg);
-                outlines.add(new Rays.Ray(b[0], b[1], b[2], b[1], GREEN[0], GREEN[1], GREEN[2], false, true));
-                outlines.add(new Rays.Ray(b[2], b[1], b[2], b[3], GREEN[0], GREEN[1], GREEN[2], false, true));
-                outlines.add(new Rays.Ray(b[2], b[3], b[0], b[3], GREEN[0], GREEN[1], GREEN[2], false, true));
-                outlines.add(new Rays.Ray(b[0], b[3], b[0], b[1], GREEN[0], GREEN[1], GREEN[2], false, true));
+                float z = zOf(e, scene, cfg); // at its own height, not the grid's
+                outlines.add(new Rays.Ray(b[0], b[1], b[2], b[1], GREEN[0], GREEN[1], GREEN[2], false, true).at(z));
+                outlines.add(new Rays.Ray(b[2], b[1], b[2], b[3], GREEN[0], GREEN[1], GREEN[2], false, true).at(z));
+                outlines.add(new Rays.Ray(b[2], b[3], b[0], b[3], GREEN[0], GREEN[1], GREEN[2], false, true).at(z));
+                outlines.add(new Rays.Ray(b[0], b[3], b[0], b[1], GREEN[0], GREEN[1], GREEN[2], false, true).at(z));
             }
         }
-        lit.show(outlines, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(_editor.getGrid().getElevation()) + 0.15f);
+        lit.show(outlines, 0.15f);
     }
 
     // ---- connecting ----
@@ -489,17 +894,6 @@ public final class WireTool extends EditorTool {
         }
         if (edit == null) done(WireModel.add(scene, cfg, slot, c.targets));
         else done(WireModel.replace(scene, cfg, slot, edit, c.targets.get(0)));
-    }
-
-    private void newHandler(TudeySceneModel.Entry marker, TudeySceneModel scene, ConfigManager cfg) {
-        Object[] options = {"When it receives a signal...", "When the scene starts", "Cancel"};
-        int pick = JOptionPane.showOptionDialog(SwingUtilities.getWindowAncestor(this), "What should the new handler react to?", "New handler", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
-        if (pick == 0) {
-            String name = JOptionPane.showInputDialog(SwingUtilities.getWindowAncestor(this), "The name of the signal it hears:", "New handler", JOptionPane.PLAIN_MESSAGE);
-            if (name != null && !name.trim().isEmpty()) done(WireModel.addHandler(scene, cfg, marker, false, name.trim()));
-        } else if (pick == 1) {
-            done(WireModel.addHandler(scene, cfg, marker, true, null));
-        }
     }
 
     /** The window that asks which things, and which signal. */
@@ -675,15 +1069,18 @@ public final class WireTool extends EditorTool {
             info.setText("<html><body style='width:200px'>" + escape(about) + "</body></html>");
             Set<String> signals = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             for (Item p : picked) signals.addAll(p.group != null ? WireModel.groupSignals(p.group, cfg) : WireModel.signalsOf(p.entry, cfg));
+            // what it reacts to first, then every other signal of the scene and the common ones (a trigger answers to any: activate, next ...)
             DefaultComboBoxModel<String> m = new DefaultComboBoxModel<>();
-            for (String s : signals) m.addElement(s);
-            if (keepSignal != null && signals.stream().noneMatch(keepSignal::equalsIgnoreCase)) m.addElement(keepSignal);
+            Set<String> listed = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for (String s : signals) if (listed.add(s)) m.addElement(s);
+            for (String s : WireModel.signalsInScene(scene, cfg)) if (listed.add(s)) m.addElement(s);
+            if (keepSignal != null && listed.add(keepSignal)) m.addElement(keepSignal);
             signal.setModel(m);
-            String pick = keepSignal != null ? keepSignal : signals.stream().filter(s -> s.equalsIgnoreCase("open")).findFirst().orElse(m.getSize() > 0 ? m.getElementAt(0) : "");
+            String pick = keepSignal != null ? keepSignal : signals.stream().filter(s -> s.equalsIgnoreCase("open")).findFirst().orElse(!signals.isEmpty() ? signals.iterator().next() : "activate");
             m.setSelectedItem(pick);
             float[] b = WireModel.bounds(i.rep, cfg);
             if (preview == null) preview = new Marker(_editor, 0.1f, 0.9f, 0.2f);
-            preview.show(b[0], b[1], b[2], b[3], (int) b[4], 120f);
+            preview.show(b[0], b[1], b[2], b[3], WireModel.elevationOf(scene, i.rep, cfg, _editor.getGrid().getElevation()), 120f);
         }
     }
 

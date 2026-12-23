@@ -38,6 +38,11 @@ abstract class PanelTool extends EditorTool {
 
         void setCameraState(float[] state);
 
+        /** The kind of level the scene is (the game's LoveType), or null when it is not known. */
+        default Object loveType() {
+            return null;
+        }
+
         /** The camera's right and up directions in the world (right x, y, z, then up x, y, z), or null when they cannot be told. */
         default float[] cameraAxes() {
             return null;
@@ -113,54 +118,57 @@ abstract class PanelTool extends EditorTool {
         return host.scene();
     }
 
+    /** A flat button, with the icon its word calls for ("Go", "Select", "Show", "Remove" ...). */
     static JButton button(String text, Runnable action, String tip) {
-        JButton b = new JButton(text);
-        b.setMargin(new Insets(1, 6, 1, 6));
-        b.setToolTipText(tip);
-        b.addActionListener(ev -> action.run());
-        return b;
+        return Ui.button(text, glyphFor(text), action, tip);
+    }
+
+    /** The icon a button's word calls for, or none. */
+    static Ui.Glyph glyphFor(String text) {
+        String t = text == null ? "" : text.toLowerCase();
+        if (t.startsWith("go") || t.startsWith("move camera")) return Ui.Glyph.GO;
+        if (t.startsWith("select")) return Ui.Glyph.SELECT;
+        if (t.startsWith("show")) return Ui.Glyph.EYE;
+        if (t.startsWith("remove") || t.startsWith("delete") || t.startsWith("clear")) return Ui.Glyph.TRASH;
+        if (t.startsWith("edit") || t.startsWith("rename") || t.startsWith("change")) return Ui.Glyph.EDIT;
+        if (t.startsWith("add") || t.startsWith("new")) return Ui.Glyph.PLUS;
+        if (t.startsWith("check") || t.startsWith("refresh") || t.startsWith("count") || t.startsWith("update")) return Ui.Glyph.REFRESH;
+        if (t.startsWith("find") || t.startsWith("search")) return Ui.Glyph.SEARCH;
+        if (t.startsWith("replace")) return Ui.Glyph.SWAP;
+        if (t.startsWith("pick")) return Ui.Glyph.SELECT;
+        return null;
     }
 
     static String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return Ui.escape(s);
     }
 
-    /** One line of a list: the text (HTML, wrapped), and buttons at its end. */
+    /** One item of a list: a card with the text (HTML, wrapped) and its buttons at the right. */
     static JPanel row(String html, int width, JComponent... buttons) {
-        JPanel row = new JPanel(new BorderLayout(6, 0));
-        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Color.LIGHT_GRAY), BorderFactory.createEmptyBorder(3, 4, 3, 4)));
-        row.add(new JLabel("<html><body style='width:" + width + "px'>" + html + "</body></html>"), BorderLayout.CENTER);
+        Ui.Card row = Ui.card(null);
+        row.add(Ui.html(html, Ui.Role.BODY, Math.max(120, width - 20)), BorderLayout.CENTER);
         if (buttons.length > 0) {
-            JPanel east = new JPanel();
-            east.setLayout(new javax.swing.BoxLayout(east, javax.swing.BoxLayout.Y_AXIS));
-            for (JComponent b : buttons) {
-                b.setAlignmentX(Component.LEFT_ALIGNMENT);
-                east.add(b);
-                east.add(javax.swing.Box.createVerticalStrut(2));
-            }
-            JPanel wrap = new JPanel(new BorderLayout());
+            JPanel east = Ui.clear(new JPanel(new java.awt.GridLayout(0, 1, 0, 2)));
+            for (JComponent b : buttons) east.add(b);
+            JPanel wrap = Ui.clear(new JPanel(new BorderLayout()));
             wrap.add(east, BorderLayout.NORTH);
             row.add(wrap, BorderLayout.EAST);
         }
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
 
-    /** A list of rows in a scroll pane. */
+    /** A list of items in a scroll pane. */
     static JScrollPane scrolling(JPanel list, int width, int height) {
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.add(list, BorderLayout.NORTH);
-        JScrollPane scroll = new JScrollPane(wrap);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        list.setOpaque(false);
+        list.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 2));
+        JScrollPane scroll = Ui.scroll(list);
         scroll.setPreferredSize(new Dimension(width, height));
         return scroll;
     }
 
     static void say(JLabel status, String text, boolean problem) {
         status.setText(text);
-        status.setForeground(problem ? new Color(180, 0, 0) : new Color(0, 110, 0));
+        status.setForeground(problem ? Ui.Tone.ERROR.color() : Ui.Tone.OK.color());
     }
 
     // ---- going to a thing, and marking it ----

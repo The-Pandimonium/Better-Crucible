@@ -1,16 +1,13 @@
 package dev.skmods.editor;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.prefs.Preferences;
 import javax.swing.BorderFactory;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 
 /**
@@ -18,20 +15,19 @@ import javax.swing.JPanel;
  * closing the explanation in one opens or closes it in every one, and the editor remembers which it was.
  */
 final class Explainer extends JPanel {
-    private static final String NODE = "dev/skmods/crucible-controls";
     private static final List<WeakReference<Explainer>> ALL = new ArrayList<>();
     private static boolean open = load();
 
-    private final JLabel header = new JLabel();
-    private final JLabel body;
+    private final Ui.Text header = Ui.text("How it works", Ui.Role.SMALL);
+    private final Ui.Card body = Ui.card(null);
 
     Explainer(String html) {
-        super(new BorderLayout());
-        body = new JLabel("<html><body style='width:320px'>" + html + "</body></html>");
-        body.setBorder(BorderFactory.createEmptyBorder(2, 14, 4, 4));
+        super(new BorderLayout(0, 3));
+        setOpaque(false);
+        body.add(Ui.html(html, Ui.Role.MUTED, 320), BorderLayout.CENTER);
         header.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        header.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
-        header.setForeground(new Color(60, 90, 160));
+        header.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 2));
+        header.setIconTextGap(4);
         header.setToolTipText("Show or hide the explanation (in all the tools)");
         header.addMouseListener(new MouseAdapter() {
             @Override
@@ -41,7 +37,7 @@ final class Explainer extends JPanel {
         });
         add(header, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
-        setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Color.LIGHT_GRAY));
+        setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
         synchronized (ALL) {
             ALL.add(new WeakReference<>(this));
         }
@@ -49,7 +45,7 @@ final class Explainer extends JPanel {
     }
 
     private void refresh() {
-        header.setText((open ? "▾ " : "▸ ") + "How it works");
+        header.setIcon((open ? Ui.Glyph.CHEVRON_DOWN : Ui.Glyph.CHEVRON_RIGHT).icon(11, Ui.Tone.NEUTRAL));
         body.setVisible(open);
         revalidate();
         repaint();

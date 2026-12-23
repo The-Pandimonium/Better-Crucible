@@ -2,13 +2,10 @@ package dev.skmods.editor;
 
 import com.threerings.math.Vector3f;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import javax.swing.BoxLayout;
-import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
@@ -18,10 +15,10 @@ import javax.swing.JPanel;
  * every tenth, counted from the start. It does not change the scene.
  */
 final class MeasureTool extends PanelTool {
-    private final JLabel first = new JLabel("start (left click): click a point in the scene");
-    private final JLabel second = new JLabel("end (right click): click another");
-    private final JLabel result = new JLabel(" ");
-    private final JCheckBox snap = new JCheckBox("Snap to the middle of tiles", true);
+    private final Ui.Text first = Ui.text("", Ui.Role.BODY);
+    private final Ui.Text second = Ui.text("", Ui.Role.BODY);
+    private final Ui.Text result = Ui.text(" ", Ui.Role.BODY);
+    private final Ui.Toggle snap = Ui.toggle("Snap to tile centres", Ui.Tone.ACCENT, true, null);
     private final Vector3f hit = new Vector3f();
     private float[] a, b;
     /** The start is green and the end is red; the line, the ruler and its numbers change from one to the other. */
@@ -34,19 +31,25 @@ final class MeasureTool extends PanelTool {
             "<b>Left click</b> sets the start and <b>right click</b> sets the end. The distance is shown here, and the line is drawn with a ruler beside it: "
             + "a tick at every tile, a longer one at every 5 tiles and the longest at every 10, with white numbers showing the distance from the start, which always face the camera. "
             + "The start is <font color='#3ccc4c'><b>green</b></font> and the end is <font color='#ff4d40'><b>red</b></font>; the line and the ruler change colour between them.  Nothing in the scene changes.");
-        JPanel body = new JPanel();
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        top.add(snap);
-        top.add(button("Clear", this::clear, "Forget the points"));
-        body.add(top);
-        body.add(first);
-        body.add(second);
-        body.add(result);
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(body, BorderLayout.NORTH);
-        add(north, BorderLayout.NORTH);
-        for (JLabel l : new JLabel[] {first, second, result}) l.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 6, 2, 6));
+        JPanel body = Ui.stack(6);
+        body.add(Ui.header(Ui.Glyph.RULER, Ui.Tone.ACCENT.color(), "Measure", "Left click the start, right click the end.",
+            Ui.button("Clear", Ui.Glyph.TRASH, this::clear, "Forget the points")));
+        body.add(Ui.flow(snap));
+        body.add(pointCard(first, Ui.of(START)));
+        body.add(pointCard(second, Ui.of(END)));
+        Ui.Card res = Ui.card(Ui.Tone.ACCENT.color());
+        res.add(new JLabel(Ui.Glyph.RULER.icon(18, Ui.Tone.ACCENT.color())), BorderLayout.WEST);
+        res.add(result, BorderLayout.CENTER);
+        body.add(res);
+        add(body, BorderLayout.NORTH);
+        labels();
+    }
+
+    private static JPanel pointCard(Ui.Text text, java.awt.Color color) {
+        Ui.Card c = Ui.card(color);
+        c.add(new JLabel(Ui.Glyph.PIN.icon(16, color)), BorderLayout.WEST);
+        c.add(text, BorderLayout.CENTER);
+        return c;
     }
 
     private int downX, downY;
@@ -103,12 +106,18 @@ final class MeasureTool extends PanelTool {
     }
 
     private static String point(String name, float[] p) {
-        return String.format(Locale.ROOT, "%s: (%.1f, %.1f)", name, p[0], p[1]);
+        return String.format(Locale.ROOT, "<html><b>%s</b>&nbsp; (%.1f, %.1f)</html>", name, p[0], p[1]);
+    }
+
+    /** The two points, as the cards show them. */
+    private void labels() {
+        first.setText(a == null ? "<html><b>Start</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>left click a point</font></html>" : point("Start", a));
+        second.setText(b == null ? "<html><b>End</b>&nbsp; <font color='" + Ui.css(Ui.muted()) + "'>right click another</font></html>" : point("End", b));
+        if (a == null || b == null) result.setText("<html><font color='" + Ui.css(Ui.muted()) + "'>Set both points to measure.</font></html>");
     }
 
     private void update() {
-        first.setText(a == null ? "start (left click): click a point in the scene" : point("start", a));
-        second.setText(b == null ? "end (right click): click another" : point("end", b));
+        labels();
         int step = _editor.getGrid().getElevation();
         float z = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step);
         if (markA == null) markA = new Marker(_editor, START[0], START[1], START[2]);
@@ -121,9 +130,7 @@ final class MeasureTool extends PanelTool {
         if (a != null && b != null) {
             float dx = b[0] - a[0], dy = b[1] - a[1];
             double d = Math.sqrt(dx * dx + dy * dy);
-            result.setText(String.format(Locale.ROOT, "<html>distance <b>%.2f</b> tiles<br>across %.1f, along %.1f<br>%d steps (diagonals count as one), %d without diagonals</html>", d, Math.abs(dx), Math.abs(dy), Math.round(Math.max(Math.abs(dx), Math.abs(dy))), Math.round(Math.abs(dx) + Math.abs(dy))));
-        } else {
-            result.setText(" ");
+            result.setText(String.format(Locale.ROOT, "<html><span style='font-size:15pt'><b>%.2f</b></span> tiles<br>across %.1f, along %.1f<br>%d steps (diagonals count as one), %d without diagonals</html>", d, Math.abs(dx), Math.abs(dy), Math.round(Math.max(Math.abs(dx), Math.abs(dy))), Math.round(Math.abs(dx) + Math.abs(dy))));
         }
         rebuild();
     }

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.swing.DefaultListModel;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
@@ -25,38 +26,114 @@ import javax.swing.SwingUtilities;
  */
 final class BookmarksTool extends PanelTool {
     private final DefaultListModel<MarksNotes.Mark> model = new DefaultListModel<>();
-    private final JList<MarksNotes.Mark> list = new JList<>(model);
-    private final JLabel camera = new JLabel("camera: ...");
-    private final JLabel status = new JLabel(" ");
+    private final JList<MarksNotes.Mark> list = new JList<>(model) {
+        @Override
+        public java.awt.Color getBackground() {
+            return Ui.panel(); // follows dark mode
+        }
+    };
+    private final JLabel camera = Ui.text("camera: ...", Ui.Role.SMALL);
+    private final Ui.Status status = new Ui.Status();
     private String lastShown = "";
 
     BookmarksTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor, host, "Marks", "Marks: camera bookmarks, saved in the scene's notes", Colors.NONE,
-            "Saves camera positions. The top line shows where the camera is now. <b>Add</b> saves it under a name, <b>Go</b> (or a double click) returns to it, "
+            "Saves camera positions. The card at the top shows where the camera is now. <b>Add</b> saves it under a name, <b>Go</b> (or a double click) returns to it, "
 + "and <b>Update</b> replaces the chosen mark with the current position. Marks are stored in the scene's notes (hidden in the Notes tool), so save the scene to keep them.");
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.setCellRenderer(new MarkRenderer());
+        list.setFixedCellHeight(40);
         list.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
                 if (e.getClickCount() == 2) go();
             }
         });
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        buttons.add(button("Add", this::add, "Keep the camera as it is, under a name"));
-        buttons.add(button("Go", this::go, "Bring the camera back to the chosen mark"));
-        buttons.add(button("Update", this::update, "Put the camera's present place in the chosen mark"));
-        buttons.add(button("Rename", this::rename, "Give the chosen mark another name"));
-        buttons.add(button("Delete", this::delete, "Forget the chosen mark"));
-        camera.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 6, 2, 6));
-        camera.setFont(camera.getFont().deriveFont(java.awt.Font.BOLD));
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(camera, BorderLayout.NORTH);
-        north.add(buttons, BorderLayout.CENTER);
-        JScrollPane scroll = new JScrollPane(list);
+        JPanel north = Ui.stack(6);
+        north.add(Ui.header(Ui.Glyph.PIN, Ui.Tone.PINK.color(), "Marks", "Camera bookmarks, kept in the scene's notes.",
+            Ui.primary("Add", Ui.Glyph.PLUS, this::add, "Keep the camera as it is, under a name")));
+        Ui.Card now = Ui.card(Ui.Tone.NEUTRAL.color());
+        JPanel nowText = Ui.stack(1);
+        nowText.add(Ui.text("Camera now", Ui.Role.HEADING));
+        nowText.add(camera);
+        now.add(new JLabel(Ui.Glyph.EYE.icon(16, Ui.Tone.NEUTRAL)), BorderLayout.WEST);
+        now.add(nowText, BorderLayout.CENTER);
+        north.add(now);
+        north.add(Ui.flow(Ui.button("Go", Ui.Glyph.GO, this::go, "Bring the camera back to the chosen mark (or double click it)"),
+            Ui.button("Update", Ui.Glyph.REFRESH, this::update, "Put the camera's present place in the chosen mark"),
+            Ui.icon(Ui.Glyph.EDIT, this::rename, "Rename the chosen mark"),
+            Ui.icon(Ui.Glyph.TRASH, this::delete, "Forget the chosen mark")));
+        JScrollPane scroll = new JScrollPane();
+        scroll.setViewport(new javax.swing.JViewport() {
+            @Override
+            public java.awt.Color getBackground() {
+                return Ui.panel();
+            }
+        });
+        JPanel inside = new Ui.Tracking();
+        JComponent none = Ui.empty(Ui.Glyph.PIN, Ui.Tone.NEUTRAL, "No marks yet", "Move the camera where you want, then press Add.");
+        inside.add(none, BorderLayout.NORTH);
+        inside.add(list, BorderLayout.CENTER);
+        model.addListDataListener(new javax.swing.event.ListDataListener() {
+            @Override
+            public void intervalAdded(javax.swing.event.ListDataEvent e) {
+                none.setVisible(model.isEmpty());
+            }
+
+            @Override
+            public void intervalRemoved(javax.swing.event.ListDataEvent e) {
+                none.setVisible(model.isEmpty());
+            }
+
+            @Override
+            public void contentsChanged(javax.swing.event.ListDataEvent e) {
+                none.setVisible(model.isEmpty());
+            }
+        });
+        scroll.setViewportView(inside);
+        scroll.setBorder(javax.swing.BorderFactory.createEmptyBorder());
         scroll.setPreferredSize(new java.awt.Dimension(340, 170));
         add(north, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
+    }
+
+    /** A mark as a small card: a pin, its name, and where it looks. */
+    private static final class MarkRenderer extends JPanel implements javax.swing.ListCellRenderer<MarksNotes.Mark> {
+        private final JLabel icon = new JLabel(Ui.Glyph.PIN.icon(16, Ui.Tone.PINK));
+        private final Ui.Text title = Ui.text("", Ui.Role.BODY), detail = Ui.text("", Ui.Role.SMALL);
+        private boolean chosen;
+
+        MarkRenderer() {
+            super(new BorderLayout(8, 0));
+            setOpaque(false);
+            setBorder(javax.swing.BorderFactory.createEmptyBorder(3, 8, 3, 8));
+            JPanel text = Ui.stack(0);
+            text.add(title);
+            text.add(detail);
+            add(icon, BorderLayout.WEST);
+            add(text, BorderLayout.CENTER);
+        }
+
+        @Override
+        public java.awt.Component getListCellRendererComponent(JList<? extends MarksNotes.Mark> l, MarksNotes.Mark m, int index, boolean sel, boolean focus) {
+            chosen = sel;
+            title.setText(m.name);
+            float[] s = m.state;
+            detail.setText(s == null || s.length < 6 ? "" : String.format(Locale.ROOT, "looks at (%.1f, %.1f)  \u00b7  height %.1f  \u00b7  distance %.1f", s[0], s[1], s[2], s[5]));
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g0) {
+            java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(chosen ? Ui.cardHover() : Ui.card());
+            g.fillRoundRect(1, 1, getWidth() - 2, getHeight() - 3, 10, 10);
+            g.setColor(chosen ? Ui.Tone.PINK.color() : Ui.line());
+            g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 4, 10, 10);
+            g.dispose();
+        }
     }
 
     @Override
@@ -83,7 +160,7 @@ final class BookmarksTool extends PanelTool {
     }
 
     private static String format(float[] s) {
-        return String.format(Locale.ROOT, "camera: looks at (%.1f, %.1f, %.1f)   angle %.0f° / %.0f°   distance %.1f", s[0], s[1], s[2], Math.toDegrees(s[3]), Math.toDegrees(s[4]), s[5]);
+        return String.format(Locale.ROOT, "looks at (%.1f, %.1f, %.1f)  \u00b7  angle %.0f° / %.0f°  \u00b7  distance %.1f", s[0], s[1], s[2], Math.toDegrees(s[3]), Math.toDegrees(s[4]), s[5]);
     }
 
     /** Reads the marks out of the scene's notes (and the file an earlier version kept them in, once). */
@@ -120,7 +197,7 @@ final class BookmarksTool extends PanelTool {
                 out.add(m);
             }
         } catch (IOException | RuntimeException ex) {
-            say(status, "Could not read the old file " + f.getName() + ": " + ex, true);
+            status.say("Could not read the old file " + f.getName() + ": " + ex, Ui.Tone.ERROR);
         }
         return out;
     }
@@ -129,13 +206,13 @@ final class BookmarksTool extends PanelTool {
         List<MarksNotes.Mark> marks = new ArrayList<>();
         for (int i = 0; i < model.size(); i++) marks.add(model.get(i));
         host.setNotes(MarksNotes.write(host.notes(), marks));
-        say(status, "Saved in the scene's notes (save the scene to keep it).", false);
+        status.say("Saved in the scene's notes (save the scene to keep it).", Ui.Tone.OK);
     }
 
     private void add() {
         float[] s = host.cameraState();
         if (s == null) {
-            say(status, "The camera cannot be read.", true);
+            status.say("The camera cannot be read.", Ui.Tone.ERROR);
             return;
         }
         Object name = JOptionPane.showInputDialog(this, "Name of the mark:", "Add mark", JOptionPane.QUESTION_MESSAGE, null, null, "Mark " + (model.size() + 1));

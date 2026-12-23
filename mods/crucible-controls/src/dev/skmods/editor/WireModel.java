@@ -17,6 +17,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -367,7 +368,7 @@ final class WireModel {
         }
         if (o instanceof ActionConfig.Signal) out.sends.add(new Found(o, chain, new ArrayList<>(trail)));
         else if (o instanceof TagConfig) out.tags.add(new Found(o, chain, new ArrayList<>(trail)));
-        else if (o instanceof HandlerConfig.Signal) out.hears.add(new Found(o, chain, new ArrayList<>(trail)));
+        else if (o instanceof HandlerConfig.Signal || o instanceof HandlerConfig.SignalStart || o instanceof HandlerConfig.SignalStop) out.hears.add(new Found(o, chain, new ArrayList<>(trail)));
         if (c.isArray()) {
             if (c.getComponentType().isPrimitive()) return;
             trail.add(o);
@@ -452,12 +453,45 @@ final class WireModel {
         Set<String> found = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (!hasConfig(e)) return found;
         Scan s = scan(e, cfg);
-        for (Found f : s.hears) found.add(((HandlerConfig.Signal) f.node).name);
+        boolean any = false;
+        for (Found f : s.hears) {
+            String n = heardName(f.node);
+            if (real(n)) found.add(n);
+            else if (n == null || n.trim().isEmpty()) any = true; // a handler with no name answers every signal
+        }
+        if (any) found.addAll(Arrays.asList(COMMON));
         found.addAll(s.intrinsic);
         // handlers the thing carries as an argument (a handling marker's)
         for (Slot slot : slots(e, cfg)) if (slot instanceof HandlerSlot) found.add(((HandlerSlot) slot).signalName(e, cfg));
         found.removeIf(x -> !real(x));
         return found;
+    }
+
+    /** The signals the game's scenes send most (and a handler with no name answers to): offered whenever a signal is chosen. */
+    static final String[] COMMON = {"activate", "next", "open", "close", "toggle", "reset"};
+
+    /** The name of the signal a handler of the signal kinds waits for. */
+    static String heardName(Object handler) {
+        if (handler instanceof HandlerConfig.Signal) return ((HandlerConfig.Signal) handler).name;
+        if (handler instanceof HandlerConfig.SignalStart) return ((HandlerConfig.SignalStart) handler).name;
+        if (handler instanceof HandlerConfig.SignalStop) return ((HandlerConfig.SignalStop) handler).name;
+        return null;
+    }
+
+    /** Every signal the scene sends or listens for by name, with the common ones: what a person can choose from for any target. */
+    static Set<String> signalsInScene(TudeySceneModel scene, ConfigManager cfg) {
+        Set<String> out = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        out.addAll(Arrays.asList(COMMON));
+        for (TudeySceneModel.Entry en : scene.getEntries()) {
+            if (!hasConfig(en)) continue;
+            try {
+                for (Slot s : slots(en, cfg)) for (Hop h : s.sends(scene, cfg)) if (real(h.signal)) out.add(h.signal);
+                for (String n : signalsOf(en, cfg)) if (real(n)) out.add(n);
+            } catch (RuntimeException ignored) {
+                // a thing that cannot be read adds none
+            }
+        }
+        return out;
     }
 
     /** True when a thing has anything to do with wiring: a tag (or one to set), a signal it hears or a signal it sends to a tag. */
@@ -623,10 +657,45 @@ final class WireModel {
     /** One thing a connection does: sends this signal to the things with this tag. */
     static final class Hop {
         final String signal, tag;
+        /** The timer of the connection: how long after the signal would have gone it is sent, and by how much that can vary (milliseconds); 0 for none. */
+        final int delay, variance;
+        /** It was written inside a delay of no time at all: that stays around it (it makes it run after what the action does before it). */
+        final boolean wrap;
 
         Hop(String signal, String tag) {
+            this(signal, tag, 0, 0, false);
+        }
+
+        Hop(String signal, String tag, int delay, int variance) {
+            this(signal, tag, delay, variance, false);
+        }
+
+        Hop(String signal, String tag, int delay, int variance, boolean wrap) {
             this.signal = signal;
             this.tag = tag;
+            this.delay = Math.max(0, delay);
+            this.variance = Math.max(0, variance);
+            this.wrap = wrap;
+        }
+
+        /** The same connection with this timer (0 and 0 take it away). */
+        Hop withTimer(int delay, int variance) {
+            return new Hop(signal, tag, delay, variance, false);
+        }
+
+        boolean timed() {
+            return delay > 0 || variance > 0;
+        }
+
+        /** The timer in words ("after 2.5 s, up to 0.5 s more"), or an empty text. */
+        String timerText() {
+            if (!timed()) return "";
+            return "after " + seconds(delay) + " s" + (variance > 0 ? ", up to " + seconds(variance) + " s more" : "");
+        }
+
+        private static String seconds(int ms) {
+            String t = String.format(java.util.Locale.ROOT, "%.2f", ms / 1000.0);
+            return t.replaceAll("0+$", "").replaceAll("\\.$", "");
         }
 
         boolean same(Hop o) {
@@ -653,6 +722,12 @@ final class WireModel {
         } else if (a instanceof ActionConfig.Compound && !((ActionConfig.Compound) a).stopOnFailure) {
             ActionConfig[] all = ((ActionConfig.Compound) a).actions;
             if (all != null) for (ActionConfig x : all) scan(x, hops, others);
+        } else if (a instanceof ActionConfig.Delayed) {
+            // a delay around signals is a timer on each of them (whatever else it holds stays as it is)
+            ActionConfig.Delayed dl = (ActionConfig.Delayed) a;
+            List<Hop> inner = dl.action == null ? null : hops(dl.action);
+            if (inner != null && !inner.isEmpty()) for (Hop h : inner) hops.add(new Hop(h.signal, h.tag, h.delay + dl.delay, h.variance + dl.variance, true));
+            else others.add(a);
         } else {
             others.add(a);
         }
@@ -677,7 +752,7 @@ final class WireModel {
      * Start Up Trigger's action is a delay around the signals, say; the signals are in it, and the delay stays.
      */
     private static Field wrapped(ActionConfig a) {
-        if (a == null || a instanceof ActionConfig.Signal || a instanceof ActionConfig.Compound) return null;
+        if (a == null || a instanceof ActionConfig.Signal || a instanceof ActionConfig.Compound || a instanceof ActionConfig.Delayed) return null;
         Field found = null;
         for (Class<?> k = a.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
             for (Field f : k.getDeclaredFields()) {
@@ -732,7 +807,15 @@ final class WireModel {
             TargetConfig.Tagged t = new TargetConfig.Tagged();
             t.tag = h.tag;
             s.target = t;
-            all.add(s);
+            if (h.timed() || h.wrap) {
+                ActionConfig.Delayed dl = new ActionConfig.Delayed();
+                dl.delay = h.delay;
+                dl.variance = h.variance;
+                dl.action = s;
+                all.add(dl);
+            } else {
+                all.add(s);
+            }
         }
         if (all.size() == 1) return all.get(0);
         ActionConfig.Compound c = new ActionConfig.Compound();
@@ -755,6 +838,8 @@ final class WireModel {
         final List<Object> removed = new ArrayList<>();
         /** What was done, for the status line. */
         final List<String> notes = new ArrayList<>();
+        /** The tag of what the change made, when it made one thing to go on with (a new logic marker). */
+        String tag;
 
         boolean isEmpty() {
             return added.isEmpty() && updated.isEmpty() && removed.isEmpty();
@@ -1094,7 +1179,7 @@ final class WireModel {
                 return;
             }
             if (m != null) {
-                if (hops.size() == 1 && shared == 0 && !hasSibs) {
+                if (hops.size() == 1 && shared == 0 && !hasSibs && !hops.get(0).timed()) {
                     // one connection left: straight to it, and the relay goes
                     write(change, owner, hops.get(0).tag, hops.get(0).signal);
                     sweep(scene, cfg, oldTag, oldSignal, this, change);
@@ -1104,7 +1189,7 @@ final class WireModel {
                 }
                 return;
             }
-            if (hops.size() == 1 && (!hasSibs || hops.get(0).tag.equals(oldTag))) {
+            if (hops.size() == 1 && !hops.get(0).timed() && (!hasSibs || hops.get(0).tag.equals(oldTag))) {
                 write(change, owner, hops.get(0).tag, hops.get(0).signal);
                 return;
             }
@@ -1338,7 +1423,7 @@ final class WireModel {
     }
 
     /** The parameter of a thing that holds its handlers, or null. */
-    private static String handlersParam(TudeySceneModel.Entry e, ConfigManager cfg) {
+    static String handlersParam(TudeySceneModel.Entry e, ConfigManager cfg) {
         Scan scan = scan(e, cfg);
         if (scan.root.isEmpty()) return null;
         Level l0 = scan.root.get(0);
@@ -1386,6 +1471,47 @@ final class WireModel {
         next[all.length] = h;
         args(ref(copy), true).put(param, next);
         change.notes.add("gave " + describe(marker, cfg) + " a handler " + (startup ? "for the start of the scene" : "for \"" + signalName + "\""));
+        return change;
+    }
+
+    /** Puts a whole new list of handlers in a thing (its logic: a rule added, changed, moved or taken away), as one change. */
+    static Change setHandlers(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry owner, HandlerConfig[] next, String note) {
+        Change change = new Change();
+        String param = handlersParam(owner, cfg);
+        if (param == null) {
+            change.notes.add("not changed: " + describe(owner, cfg) + " has no logic to change");
+            return change;
+        }
+        TudeySceneModel.Entry copy = copyIn(change, owner);
+        HandlerConfig[] out = (HandlerConfig[]) Array.newInstance(HandlerConfig.class, next.length);
+        for (int i = 0; i < next.length; i++) out[i] = next[i] == null ? null : (HandlerConfig) next[i].clone();
+        args(ref(copy), true).put(param, out);
+        change.notes.add(note);
+        return change;
+    }
+
+    /** The handlers of a thing that has them (a handling marker's logic), or null when it has none to hold. */
+    static HandlerConfig[] logicOf(TudeySceneModel.Entry e, ConfigManager cfg) {
+        if (!hasConfig(e)) return null;
+        String param = handlersParam(e, cfg);
+        return param == null ? null : handlersOf(e, cfg, param);
+    }
+
+    /** A new handling marker with no logic yet, at a point, with a tag of its own ("logic-1", "logic-2" ...). */
+    static Change newLogicMarker(TudeySceneModel scene, ConfigManager cfg, float x, float y, float z) {
+        Change change = new Change();
+        Set<String> used = tagsInUse(scene, cfg, null);
+        String tag = "logic-1";
+        for (int i = 2; used.contains(tag); i++) tag = "logic-" + i;
+        TudeySceneModel.PlaceableEntry m = new TudeySceneModel.PlaceableEntry();
+        m.placeable = new ConfigReference<com.threerings.tudey.config.PlaceableConfig>(MARKER);
+        m.transform = new com.threerings.math.Transform3D(new com.threerings.math.Vector3f((float) Math.floor(x) + 0.5f, (float) Math.floor(y) + 0.5f, z), new com.threerings.math.Quaternion());
+        ArgumentMap a = args(m.placeable, true);
+        a.put("Tag", tag);
+        a.put("Handlers", new HandlerConfig[0]);
+        change.added.add(m);
+        change.notes.add("placed a logic marker tagged " + tag);
+        change.tag = tag;
         return change;
     }
 
@@ -1634,8 +1760,22 @@ final class WireModel {
         Change change = new Change();
         Target ready = prepare(scene, cfg, slot, slot.owner(scene), java.util.Collections.singletonList(target), change).get(0);
         List<Hop> hops = slot.hops(scene, cfg);
-        for (int i = 0; i < hops.size(); i++) if (hops.get(i).same(link.hop)) hops.set(i, ready.hop());
+        for (int i = 0; i < hops.size(); i++) if (hops.get(i).same(link.hop)) hops.set(i, ready.hop().withTimer(hops.get(i).delay, hops.get(i).variance));
         slot.set(scene, cfg, hops, change);
+        return change;
+    }
+
+    /** Gives a connection a timer, changes its timer, or (0 and 0) takes it away: the signal is sent that long after, and by up to {@code variance} more. */
+    static Change timer(TudeySceneModel scene, ConfigManager cfg, Slot slot, Link link, int delay, int variance) {
+        Change change = new Change();
+        List<Hop> hops = slot.hops(scene, cfg);
+        for (int i = 0; i < hops.size(); i++) if (hops.get(i).same(link.hop)) {
+            hops.set(i, hops.get(i).withTimer(delay, variance));
+            break;
+        }
+        slot.set(scene, cfg, hops, change);
+        Hop made = new Hop(link.hop.signal, link.hop.tag, delay, variance);
+        change.notes.add("the signal " + link.hop.signal + " to " + link.hop.tag + (made.timed() ? " is sent " + made.timerText() : " has no timer now"));
         return change;
     }
 

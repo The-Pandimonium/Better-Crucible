@@ -86,7 +86,7 @@ final class SceneTools {
                 Set<String> out = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
                 try {
                     for (WireModel.Found f : WireModel.scan(e, cfg).hears) {
-                        String name = ((com.threerings.tudey.config.HandlerConfig.Signal) f.node).name;
+                        String name = WireModel.heardName(f.node);
                         if (WireModel.real(name)) out.add(name);
                     }
                 } catch (RuntimeException ex) {
@@ -292,12 +292,20 @@ final class SceneTools {
         final TudeySceneModel.Entry entry;
         /** Other things the issue is about (the identical props, the holders of a tag). */
         final List<TudeySceneModel.Entry> related;
+        /** A few words for what the problem is, and what to do about it (either may be null). */
+        String title, hint;
 
         Issue(Severity severity, String text, TudeySceneModel.Entry entry, List<TudeySceneModel.Entry> related) {
             this.severity = severity;
             this.text = text;
             this.entry = entry;
             this.related = related;
+        }
+
+        Issue titled(String title, String hint) {
+            this.title = title;
+            this.hint = hint;
+            return this;
         }
     }
 
@@ -363,7 +371,7 @@ final class SceneTools {
             if (holders.containsKey(byTag.getKey())) continue;
             for (var bySignal : byTag.getValue().entrySet()) {
                 TudeySceneModel.Entry from = bySignal.getValue().get(0);
-                out.add(new Issue(Severity.WARNING, WireModel.describe(from, cfg) + " sends " + quote(bySignal.getKey()) + " to the tag " + quote(byTag.getKey()) + ", but nothing has that tag", from, bySignal.getValue()));
+                out.add(new Issue(Severity.WARNING, WireModel.describe(from, cfg) + " sends " + quote(bySignal.getKey()) + " to the tag " + quote(byTag.getKey()) + ", but nothing has that tag", from, bySignal.getValue()).titled("Signal sent to a tag nothing has", "Give the thing that should react this tag, or wire the sender again with the Wire tool."));
             }
         }
         // a thing that reacts to a signal nobody sends it (the game sends some itself)
@@ -379,7 +387,7 @@ final class SceneTools {
                     Map<String, List<TudeySceneModel.Entry>> m = sends.get(t);
                     if (m != null && m.containsKey(signal)) sent = true;
                 }
-                if (!sent) out.add(new Issue(Severity.INFO, WireModel.describe(e, cfg) + " reacts to " + quote(signal) + (tags.isEmpty() ? "" : " on the tag " + quote(tags.get(0))) + ", and nothing in the scene sends it (the game may)", e, List.of(e)));
+                if (!sent) out.add(new Issue(Severity.INFO, WireModel.describe(e, cfg) + " reacts to " + quote(signal) + (tags.isEmpty() ? "" : " on the tag " + quote(tags.get(0))) + ", and nothing in the scene sends it (the game may)", e, List.of(e)).titled("Waits for a signal nothing sends", "Fine when the game sends it itself; otherwise wire a switch or a marker to it."));
             }
         }
         // identical things at one place
@@ -396,7 +404,7 @@ final class SceneTools {
             }
         }
         for (List<TudeySceneModel.Entry> group : stacked.values()) {
-            if (group.size() > 1) out.add(new Issue(Severity.WARNING, group.size() + " identical props at the same place: " + WireModel.describe(group.get(0), cfg), group.get(0), group));
+            if (group.size() > 1) out.add(new Issue(Severity.WARNING, group.size() + " identical props at the same place: " + WireModel.describe(group.get(0), cfg), group.get(0), group).titled("Stacked copies", "The same prop twice at one place: select them and delete the extra ones."));
         }
         // shapes without points; configurations that are gone; props over no floor
         int floating = 0;
@@ -404,9 +412,9 @@ final class SceneTools {
         List<TudeySceneModel.Entry> floatingAll = new ArrayList<>();
         for (TudeySceneModel.Entry e : scene.getEntries()) {
             try {
-                if (e instanceof TudeySceneModel.AreaEntry && ((TudeySceneModel.AreaEntry) e).vertices.length == 0) out.add(new Issue(Severity.WARNING, "an area with no points: " + WireModel.describe(e, cfg), e, List.of(e)));
-                if (e instanceof TudeySceneModel.PathEntry && ((TudeySceneModel.PathEntry) e).vertices.length < 2) out.add(new Issue(Severity.WARNING, "a path with fewer than two points: " + WireModel.describe(e, cfg), e, List.of(e)));
-                if (WireModel.hasConfig(e) && !configName(e).isEmpty() && !configExists(e, cfg)) out.add(new Issue(Severity.ERROR, WireModel.describe(e, cfg) + " refers to a configuration that does not exist (" + configName(e) + ")", e, List.of(e)));
+                if (e instanceof TudeySceneModel.AreaEntry && ((TudeySceneModel.AreaEntry) e).vertices.length == 0) out.add(new Issue(Severity.WARNING, "an area with no points: " + WireModel.describe(e, cfg), e, List.of(e)).titled("Area with no points", "Delete it, or draw its shape again with the Areas tool."));
+                if (e instanceof TudeySceneModel.PathEntry && ((TudeySceneModel.PathEntry) e).vertices.length < 2) out.add(new Issue(Severity.WARNING, "a path with fewer than two points: " + WireModel.describe(e, cfg), e, List.of(e)).titled("Path with too few points", "A path needs two points or more: delete it, or add points."));
+                if (WireModel.hasConfig(e) && !configName(e).isEmpty() && !configExists(e, cfg)) out.add(new Issue(Severity.ERROR, WireModel.describe(e, cfg) + " refers to a configuration that does not exist (" + configName(e) + ")", e, List.of(e)).titled("Missing configuration", "The game no longer has it: swap it for another with the Replace tool, or delete it."));
                 if (e instanceof TudeySceneModel.PlaceableEntry && seenInGame((TudeySceneModel.PlaceableEntry) e, cfg)) {
                     com.threerings.math.Vector2f at = e.getTranslation(cfg);
                     if (at != null && scene.getTileEntry((int) Math.floor(at.x), (int) Math.floor(at.y)) == null) {
@@ -419,7 +427,7 @@ final class SceneTools {
                 // not readable: nothing to say
             }
         }
-        if (floating > 0) out.add(new Issue(Severity.INFO, floating + " prop" + (floating == 1 ? " that is" : "s that are") + " drawn in the game " + (floating == 1 ? "is" : "are") + " not over any floor tile (e.g. " + WireModel.describe(firstFloating, cfg) + "); markers, triggers and notes are not counted", firstFloating, floatingAll));
+        if (floating > 0) out.add(new Issue(Severity.INFO, floating + " prop" + (floating == 1 ? " that is" : "s that are") + " drawn in the game " + (floating == 1 ? "is" : "are") + " not over any floor tile (e.g. " + WireModel.describe(firstFloating, cfg) + "); markers, triggers and notes are not counted", firstFloating, floatingAll).titled("Props over no floor", "Move them over a floor tile, unless they are meant to hang in the air."));
         out.sort(Comparator.comparing((Issue i) -> i.severity).thenComparing(i -> i.text));
         return out;
     }

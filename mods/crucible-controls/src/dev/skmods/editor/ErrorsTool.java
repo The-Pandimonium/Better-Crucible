@@ -68,28 +68,26 @@ public final class ErrorsTool extends EditorTool {
     private static final Pattern NEAR = Pattern.compile("(?:near|at) (-?\\d+(?:\\.\\d+)?), (-?\\d+(?:\\.\\d+)?)");
 
     private final Host host;
-    private final JPanel list = new JPanel();
-    private final JLabel status = new JLabel("Press Check to look for errors.");
+    private final JPanel list = Ui.stack(6);
+    private final Ui.Status status = new Ui.Status();
+    private final Ui.Card summary = Ui.card(null);
     private Marker marker;
+    /** What a part of the scene that the walkable check can show is for (set by the editor when that tool is there). */
+    Runnable showWalkable;
 
     ErrorsTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor);
         this.host = host;
-        setLayout(new BorderLayout(0, 4));
-        JButton check = new JButton("Check for errors");
-        check.addActionListener(ev -> refresh());
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        top.add(check);
-        top.add(status);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.add(list, BorderLayout.NORTH);
-        JScrollPane scroll = new JScrollPane(wrap);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        setLayout(new BorderLayout(0, 6));
+        JPanel north = Ui.stack(6);
+        north.add(Ui.header(Ui.Glyph.ERROR, Ui.Tone.ERROR.color(), "Errors", "What the game's own check reports. A scene with errors cannot be played or published.",
+            Ui.primary("Check again", Ui.Glyph.REFRESH, this::refresh, "Run the game's validation again")));
+        north.add(summary);
+        add(north, BorderLayout.NORTH);
+        JScrollPane scroll = Ui.scroll(list);
         scroll.setPreferredSize(new Dimension(320, 160));
-        add(top, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
+        add(status, BorderLayout.SOUTH);
     }
 
     @Override
@@ -116,6 +114,51 @@ public final class ErrorsTool extends EditorTool {
         SwingUtilities.invokeLater(this::refresh);
     }
 
+    // ---- what the game's messages mean ----
+
+    /** A kind of message of the game's validation: how to tell it, what to call it, what it means and what to do. */
+    private record Kind(Pattern match, String title, String means, String fix, boolean walkable) {
+        Kind(String regex, String title, String means, String fix) {
+            this(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), title, means, fix, false);
+        }
+
+        Kind walk() {
+            return new Kind(match, title, means, fix, true);
+        }
+    }
+
+    private static final List<Kind> KINDS = List.of(
+        new Kind("^Flooring is not continuous", "Floor heights do not meet",
+            "A tile you can walk on touches floor (sideways or only at a corner) that is more than half a step higher or lower. Players could not cross that edge.",
+            "Put a ramp between the two heights, make them the same height, or put a wall or blocked tile between them.").walk(),
+        new Kind("^Missing tile", "Hole next to walkable floor", "A tile you can walk on is next to a cell that has no tile at all: a player could step off the level.",
+            "Fill the cell with floor, or put a wall there.").walk(),
+        new Kind("^No walkable path between the connectors", "Connectors are not joined", "There is no way to walk from one connector to another.",
+            "Join them with floor (the walkable check shows which parts are cut off).").walk(),
+        new Kind("^Connector is blocked", "Connector is blocked", "Something stands in the opening of a connector, so it cannot be walked through.", "Clear the cells in front of the connector."),
+        new Kind("^Connector at .*: ", "Connector neck is wrong", "Each connector needs a straight neck: 3 rows of 5 walkable floor tiles at its height, between straight edge pieces, with 1 empty tile beside each edge piece.",
+            "Fix the cell named, then check again."),
+        new Kind("^Each connector needs a straight neck", "How a connector neck is built", "3 rows of 5 walkable floor tiles at the connector's height, between straight edge pieces (not corners), with 1 empty tile beside each edge piece.", null),
+        new Kind("^Width and height of level must be", "Level is too big", "The level must be less than 512 tiles wide and tall.", "Remove what lies furthest out."),
+        new Kind("^Tile too far from camera", "Out of the camera's reach", "The Blast Network camera only sees 30 tiles around it, and this tile is further away.", "Move the camera to the middle, or bring the tiles closer."),
+        new Kind("^Exactly 1 'Camera/Blast Network'", "Camera needed", "A Blast Network level needs exactly one 'Camera/Blast Network' prop, in the middle of where players are.", "Place one with the Place tool (or remove the extras)."),
+        new Kind("^You need at least 8 entrances", "Not enough entrances", "A room needs at least 8 entrances ('Dynamic/Portal/Level Start').", "Place more Level Start portals."),
+        new Kind("^Connector must face east or west", "Connector faces the wrong way", "Connectors in this kind of level must open to the east or the west.", "Turn the connector."),
+        new Kind("^Connector tiles not permitted", "Connectors are not allowed here", "This kind of level cannot have connector tiles.", "Remove them."),
+        new Kind("^(Special cameras aren't allowed|No cameras permitted|Invalid camera found|'.*' is required, and no other cameras)", "Camera not allowed", "This kind of level allows only its own camera.", "Remove the other cameras (the Globals tool lists them)."),
+        new Kind("^At most one ", "Too many of one global", "A level can have only one music, global sound, skybox and fog, and up to two global particles.", "Remove the extra ones in the Globals tool."),
+        new Kind("^(Control point missing tag|Reused cp tag|Control point doesn't have valid tag|No control points found)", "Control points", "Each control point needs its own tag: CP1, CP2 ...", "Give each control point a different tag."),
+        new Kind("^Base connections invalid", "Base connections", "Exactly one of each base connection is needed.", null),
+        new Kind("^Entry intersects the (left|right)", "Something in a locker room", "Nothing may be placed in the teams' locker rooms.", "Move it out of the locker room."),
+        new Kind("^Entrance portals may not be used in Lockdown", "Entrance portal in Lockdown", "Lockdown levels cannot use entrance portals.", "Remove it."),
+        new Kind("^Lockdown Control Points not permitted", "Lockdown control point", "Only Lockdown levels can have Lockdown control points.", "Remove it."),
+        new Kind("^Blank (tile|placeable|scene global) entry found", "Empty thing in the scene", "Something in the scene has no configuration.", "Find it and delete it."));
+
+    private static Kind kindOf(String text) {
+        for (Kind k : KINDS) if (k.match.matcher(text).find()) return k;
+        return null;
+    }
+
     private void refresh() {
         List<String> errors;
         try {
@@ -124,39 +167,83 @@ public final class ErrorsTool extends EditorTool {
             errors = new ArrayList<>();
             errors.add("The validation itself failed: " + ex);
         }
-        list.removeAll();
-        int n = 0;
+        // the messages by kind, in the order they first come (a message the mod does not know is a kind of its own)
+        java.util.Map<Object, List<String>> groups = new java.util.LinkedHashMap<>();
         for (String text : errors) {
-            n++;
-            list.add(row(n, text));
+            Kind k = kindOf(text);
+            groups.computeIfAbsent(k != null ? k : text, x -> new ArrayList<>()).add(text);
         }
-        status.setText(errors.isEmpty() ? "No errors." : errors.size() + (errors.size() == 1 ? " error" : " errors"));
-        status.setForeground(errors.isEmpty() ? new Color(0, 120, 0) : new Color(180, 0, 0));
+        list.removeAll();
+        summary.removeAll();
+        if (errors.isEmpty()) {
+            summary.edge(Ui.Tone.OK.color());
+            summary.add(new JLabel(Ui.Glyph.CHECK.icon(18, Ui.Tone.OK)), BorderLayout.WEST);
+            summary.add(Ui.text("The scene is valid.", Ui.Role.BODY).tone(Ui.Tone.OK.color()), BorderLayout.CENTER);
+            list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to fix", "The game's check found no errors."));
+            status.say(" ", null);
+        } else {
+            summary.edge(Ui.Tone.ERROR.color());
+            summary.add(new JLabel(Ui.Glyph.ERROR.icon(18, Ui.Tone.ERROR)), BorderLayout.WEST);
+            summary.add(Ui.text(errors.size() + (errors.size() == 1 ? " error" : " errors") + (groups.size() < errors.size() ? " of " + groups.size() + (groups.size() == 1 ? " kind" : " kinds") : ""), Ui.Role.BODY)
+                .tone(Ui.Tone.ERROR.color()), BorderLayout.CENTER);
+            for (java.util.Map.Entry<Object, List<String>> g : groups.entrySet()) list.add(card(g.getKey() instanceof Kind ? (Kind) g.getKey() : null, g.getValue()));
+            status.say("Click a place to move the camera there; it is outlined in red.", null);
+        }
+        summary.revalidate();
         list.revalidate();
         list.repaint();
     }
 
-    private JPanel row(int n, String text) {
-        JPanel row = new JPanel(new BorderLayout(6, 0));
-        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Color.LIGHT_GRAY), BorderFactory.createEmptyBorder(3, 4, 3, 4)));
-        JLabel label = new JLabel("<html><body style='width:210px'>" + n + ". " + escape(text) + "</body></html>");
-        row.add(label, BorderLayout.CENTER);
-        final Place place = locate(text);
-        if (place != null) {
-            JButton move = new JButton("Move Camera");
-            move.setMargin(new java.awt.Insets(2, 6, 2, 6));
-            move.addActionListener(ev -> goTo(place));
-            JPanel east = new JPanel(new BorderLayout());
-            east.add(move, BorderLayout.NORTH);
-            row.add(east, BorderLayout.EAST);
+    /** One kind of error: what it is, what it means, what to do, and every place it is at (each a button). */
+    private JPanel card(Kind kind, List<String> texts) {
+        List<javax.swing.JComponent> lines = new ArrayList<>();
+        String title;
+        if (kind != null) {
+            title = kind.title + (texts.size() > 1 ? "  (" + texts.size() + ")" : "");
+            lines.add(Ui.wrap(kind.means, Ui.Role.MUTED, 250));
+            if (kind.fix != null) {
+                Ui.Text fix = Ui.wrap(kind.fix, Ui.Role.SMALL, 240);
+                fix.setIcon(Ui.Glyph.CHEVRON_RIGHT.icon(10, Ui.Tone.ERROR));
+                lines.add(fix);
+            }
+            // what the game said, when it says more than where (the neck's problem, the camera's name)
+            for (String t : texts) {
+                String detail = detail(kind, t);
+                if (detail != null && texts.size() <= 6) lines.add(Ui.wrap(detail, Ui.Role.SMALL, 250));
+            }
+        } else {
+            title = texts.get(0);
         }
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
-        return row;
+        // the places, as buttons
+        List<java.awt.Component> places = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int shown = 0;
+        for (String t : texts) {
+            Place p = locate(t);
+            if (p == null) continue;
+            String at = "(" + Math.round(p.minX) + ", " + Math.round(p.minY) + ")";
+            if (!seen.add(at)) continue;
+            if (++shown > 40) continue;
+            Ui.Flat b = Ui.button(at, Ui.Glyph.GO, () -> goTo(p), "Move the camera there and outline it in red");
+            b.setFont(Ui.font(java.awt.Font.PLAIN, 11f));
+            places.add(b);
+        }
+        if (shown > 40) places.add(Ui.chip("+" + (shown - 40) + " more", Ui.Tone.NEUTRAL));
+        if (!places.isEmpty()) lines.add(Ui.flow(places.toArray(new java.awt.Component[0])));
+        javax.swing.JComponent[] actions = {};
+        if (kind != null && kind.walkable && showWalkable != null)
+            actions = new javax.swing.JComponent[] {Ui.icon(Ui.Glyph.STEPS, showWalkable, "Open the walkable check: it shows the floor's heights and where they do not meet")};
+        return Ui.item(Ui.Glyph.ERROR, Ui.Tone.ERROR, title, lines.toArray(new javax.swing.JComponent[0]), actions);
     }
 
-    private static String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    /** What a message says beyond its kind and its place (null when nothing). */
+    private static String detail(Kind kind, String text) {
+        Matcher m = kind.match.matcher(text);
+        if (!m.find()) return null;
+        String rest = text.substring(m.end()).replaceFirst("^[:\\s]+", "").trim();
+        if (kind.title.startsWith("Connector neck")) return text.replaceFirst("^Connector at ", "At ");
+        if (rest.isEmpty() || rest.matches("[\\[(]?-?\\d+(\\.\\d+)?, -?\\d+(\\.\\d+)?[\\])]?.*") || rest.matches("near .*")) return null;
+        return text;
     }
 
     // ---- where an error is ----

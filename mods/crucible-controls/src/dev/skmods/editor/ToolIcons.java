@@ -25,6 +25,7 @@ final class ToolIcons {
             case "marks": return draw(ToolIcons::marks);
             case "measure": return draw(ToolIcons::measure);
             case "replace": return draw(ToolIcons::replace);
+            case "walkable": return draw(ToolIcons::walkable);
             default: return null;
         }
     }
@@ -138,5 +139,27 @@ final class ToolIcons {
         g.drawLine(20, 16, 5, 16);
         g.drawLine(9, 12, 5, 16);
         g.drawLine(9, 20, 5, 16);
+    }
+
+    /** two floor heights, as steps, walked over: green where it can be walked, a red mark where the heights do not meet */
+    private static void walkable(Graphics2D g) {
+        Path2D.Float p = new Path2D.Float();
+        p.moveTo(2, 21);
+        p.lineTo(2, 15);
+        p.lineTo(9, 15);
+        p.lineTo(9, 9);
+        p.lineTo(22, 9);
+        p.lineTo(22, 21);
+        p.closePath();
+        g.setColor(new Color(200, 238, 205));
+        g.fill(p);
+        g.setColor(new Color(40, 150, 70));
+        g.draw(p);
+        g.setColor(new Color(220, 50, 40));
+        g.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(9, 9, 9, 15);
+        g.setColor(new Color(40, 150, 70));
+        g.fill(new Ellipse2D.Float(13, 3, 4, 4));
+        g.fill(new Ellipse2D.Float(4, 9, 4, 4));
     }
 }

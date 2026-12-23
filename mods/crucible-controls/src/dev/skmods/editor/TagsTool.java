@@ -2,7 +2,6 @@ package dev.skmods.editor;
 
 import com.threerings.tudey.data.TudeySceneModel;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,14 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /**
  * The "Tags" tool: every tag of the scene. A tag opens to show what is behind it, split by what each thing is: the things that <b>have</b> the tag (one line for
@@ -26,9 +25,10 @@ import javax.swing.SwingUtilities;
  * everywhere, as one step to undo.
  */
 final class TagsTool extends PanelTool {
-    private final JPanel list = new JPanel();
-    private final JLabel status = new JLabel("Press Refresh.");
-    private final JCheckBox problems = new JCheckBox("Only the ones that look wrong");
+    private final JPanel list = Ui.stack(6);
+    private final Ui.Status status = new Ui.Status();
+    private final JTextField filter = new JTextField();
+    private final Ui.Toggle all = Ui.toggle("All", Ui.Tone.TAG, true, null), wrongOnly = Ui.toggle("Look wrong", Ui.Tone.WARNING, false, null);
     private final Map<String, Integer> next = new HashMap<>();
     private final Set<String> open = new HashSet<>();
     private List<SceneTools.TagInfo> tags = new ArrayList<>();
@@ -36,26 +36,55 @@ final class TagsTool extends PanelTool {
     TagsTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor, host, "Tags", "Tags: every tag of the scene, split by what has it and what signals it; the ones that lead nowhere; rename a tag everywhere", Colors.TAGS,
             "Lists every tag in the scene. Click a tag to see what <b>has</b> it and what <b>sends</b> to it. <b>Go</b> moves the camera there and outlines them in <font color='" + Colors.css(Colors.TAGS) + "'><b>violet</b></font>, "
-+ "and <b>Select</b> selects them. <font color='#b40000'>Red</font> means something sends to the tag but nothing has it. <font color='#b46400'>Orange</font> means the tag waits for a signal that nothing sends. "
++ "and <b>Select</b> selects them. A red edge means something sends to the tag but nothing has it. An amber edge means the tag waits for a signal that nothing sends. "
 + "Signals the game sends itself (such as capture:0) are not reported. <b>Rename</b> changes a tag everywhere it is used.");
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        top.add(button("Refresh", this::refresh, "Read the scene again"));
-        top.add(problems);
-        top.add(button("Open all", () -> {
+        JPanel north = Ui.stack(5);
+        north.add(Ui.header(Ui.Glyph.TAG, Ui.of(Colors.TAGS), "Tags", "Every tag: what has it, and what signals it.",
+            Ui.primary("Refresh", Ui.Glyph.REFRESH, this::refresh, "Read the scene again")));
+        filter.setToolTipText("Show only the tags with this in their name");
+        filter.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                render();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                render();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                render();
+            }
+        });
+        JPanel search = Ui.clear(new JPanel(new BorderLayout(6, 0)));
+        JLabel glass = new JLabel(Ui.Glyph.SEARCH.icon(14, Ui.Tone.NEUTRAL));
+        search.add(glass, BorderLayout.WEST);
+        search.add(filter, BorderLayout.CENTER);
+        search.setAlignmentX(LEFT_ALIGNMENT);
+        search.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, filter.getPreferredSize().height + 2));
+        north.add(search);
+        all.addActionListener(ev -> {
+            all.setSelected(true);
+            wrongOnly.setSelected(false);
+            render();
+        });
+        wrongOnly.addActionListener(ev -> {
+            wrongOnly.setSelected(true);
+            all.setSelected(false);
+            render();
+        });
+        north.add(Ui.flow(all, wrongOnly, Ui.icon(Ui.Glyph.CHEVRON_DOWN, () -> {
             for (SceneTools.TagInfo t : tags) open.add(t.tag);
             render();
-        }, "Open every tag"));
-        top.add(button("Close all", () -> {
+        }, "Open every tag"), Ui.icon(Ui.Glyph.CHEVRON_RIGHT, () -> {
             open.clear();
             render();
-        }, "Close every tag"));
-        JPanel north = new JPanel(new BorderLayout());
-        north.add(top, BorderLayout.NORTH);
-        north.add(status, BorderLayout.SOUTH);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        }, "Close every tag")));
         add(north, BorderLayout.NORTH);
         add(scrolling(list, 360, 230), BorderLayout.CENTER);
-        problems.addActionListener(ev -> render());
+        add(status, BorderLayout.SOUTH);
     }
 
     @Override
@@ -70,87 +99,106 @@ final class TagsTool extends PanelTool {
         try {
             tags = SceneTools.tags(scene, cfg());
         } catch (RuntimeException ex) {
-            say(status, "Reading the tags failed: " + ex, true);
+            status.say("Reading the tags failed: " + ex, Ui.Tone.ERROR);
             ex.printStackTrace();
             return;
         }
         render();
     }
 
+    private static boolean bad(SceneTools.TagInfo t) {
+        return t.dangling() || t.unused();
+    }
+
     private void render() {
         list.removeAll();
+        String f = filter.getText().trim().toLowerCase();
         int shown = 0, wrong = 0;
+        for (SceneTools.TagInfo t : tags) if (bad(t)) wrong++;
+        all.setText("All  " + tags.size());
+        wrongOnly.setText("Look wrong  " + wrong);
         for (SceneTools.TagInfo t : tags) {
-            boolean bad = t.dangling() || t.unused();
-            if (bad) wrong++;
-            if (problems.isSelected() && !bad) continue;
+            if (wrongOnly.isSelected() && !bad(t)) continue;
+            if (!f.isEmpty() && !t.tag.toLowerCase().contains(f)) continue;
             shown++;
-            list.add(headerFor(t, bad));
-            if (open.contains(t.tag)) addDetails(t);
+            list.add(card(t));
         }
-        say(status, tags.size() + " tag" + (tags.size() == 1 ? "" : "s") + (wrong > 0 ? ", " + wrong + " that look wrong" : ", none that looks wrong") + (shown < tags.size() ? " (" + shown + " shown)" : ""), wrong > 0);
+        if (tags.isEmpty()) list.add(Ui.empty(Ui.Glyph.TAG, Ui.Tone.NEUTRAL, "No tags in this scene", "Things get a tag when they are wired together (the Wire tool), or in their properties."));
+        else if (shown == 0) list.add(Ui.empty(Ui.Glyph.FILTER, Ui.Tone.NEUTRAL, "No tag matches", wrongOnly.isSelected() ? "None looks wrong." : "Change the search."));
+        status.say(tags.size() + " tag" + (tags.size() == 1 ? "" : "s") + (wrong > 0 ? ", " + wrong + " that look" + (wrong == 1 ? "s" : "") + " wrong." : ", none that looks wrong."),
+            wrong > 0 ? Ui.Tone.WARNING : Ui.Tone.OK);
         list.revalidate();
         list.repaint();
     }
 
-    private JPanel headerFor(SceneTools.TagInfo t, boolean bad) {
+    /** One tag: its name, how many have it and how often it is signalled, what is wrong with it, and (open) what is behind it. */
+    private JComponent card(SceneTools.TagInfo t) {
         boolean isOpen = open.contains(t.tag);
-        String color = t.dangling() ? "#b40000" : t.unused() ? "#b46400" : "#000000";
-        StringBuilder sb = new StringBuilder("<font color='" + color + "'><b>" + (isOpen ? "▾ " : "▸ ") + escape(t.tag) + "</b></font>  ");
-        sb.append(t.holders.size()).append(t.holders.size() == 1 ? " thing" : " things");
-        if (!t.sent.isEmpty()) sb.append(", signalled ").append(t.sent.values().stream().mapToInt(Integer::intValue).sum()).append('x');
-        if (t.dangling()) sb.append("<br><font color='#b40000'>nothing has this tag, but something sends to it</font>");
-        else if (t.unused()) sb.append("<br><font color='#b46400'>reacts to ").append(escape(String.join(", ", t.heard))).append(", and none is sent</font>");
-        final List<TudeySceneModel.Entry> targets = t.holders.isEmpty() ? t.senders : t.holders;
-        JButton rename = button("Rename", () -> rename(t), t.renamable ? "Give the tag a new name everywhere" : "Not possible: the tag is fixed in the configuration");
-        rename.setEnabled(t.renamable);
-        JPanel row = row(sb.toString(), 245,
-            button("Go", () -> goNext(t.tag, targets), "Go to the things (again for the next one)"),
-            button("Select", () -> select(targets), "Select them all in the editor"),
-            rename);
-        row.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-        row.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (open.contains(t.tag)) open.remove(t.tag);
-                else open.add(t.tag);
-                render();
-            }
+        Ui.Tone tone = t.dangling() ? Ui.Tone.ERROR : t.unused() ? Ui.Tone.WARNING : null;
+        Ui.Card c = Ui.card(tone == null ? Ui.of(Colors.TAGS) : tone.color());
+        c.hoverable(() -> {
+            if (!open.remove(t.tag)) open.add(t.tag);
+            render();
         });
-        return row;
+        JPanel body = Ui.stack(3);
+        JLabel chevron = new JLabel((isOpen ? Ui.Glyph.CHEVRON_DOWN : Ui.Glyph.CHEVRON_RIGHT).icon(12, Ui.Tone.NEUTRAL));
+        int sent = t.sent.values().stream().mapToInt(Integer::intValue).sum();
+        body.add(Ui.flow(chevron, Ui.chip(t.tag, Ui.Tone.TAG, Ui.Glyph.TAG),
+            Ui.chip(t.holders.size() + (t.holders.size() == 1 ? " has it" : " have it"), t.holders.isEmpty() ? Ui.Tone.ERROR : Ui.Tone.NEUTRAL, Ui.Glyph.IN),
+            sent > 0 ? Ui.chip("signalled " + sent + "\u00d7", Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL) : null));
+        if (t.dangling()) body.add(problem("Nothing has this tag, but something sends to it.", Ui.Tone.ERROR));
+        else if (t.unused()) body.add(problem("Waits for " + String.join(", ", t.heard) + ", and nothing sends it.", Ui.Tone.WARNING));
+        if (isOpen) details(body, t);
+        c.add(body, BorderLayout.CENTER);
+        final List<TudeySceneModel.Entry> targets = t.holders.isEmpty() ? t.senders : t.holders;
+        Ui.Flat rename = Ui.icon(Ui.Glyph.EDIT, () -> rename(t), t.renamable ? "Rename: give the tag a new name everywhere" : "Cannot be renamed: the tag is fixed in the configuration");
+        rename.setEnabled(t.renamable);
+        c.add(Ui.actions(Ui.icon(Ui.Glyph.GO, () -> goNext(t.tag, targets), "Go to them (again for the next one)"),
+            Ui.icon(Ui.Glyph.SELECT, () -> select(targets), "Select them all"), rename), BorderLayout.EAST);
+        return c;
     }
 
-    /** Under an open tag: a line for each kind of thing that has it, and for each kind that sends to it. */
-    private void addDetails(SceneTools.TagInfo t) {
-        if (!t.holderGroups.isEmpty()) list.add(section("has the tag"));
-        for (SceneTools.Group g : t.holderGroups.values()) list.add(groupRow(g, "", t));
-        if (!t.senderGroups.isEmpty()) list.add(section("sends to it"));
-        for (SceneTools.Group g : t.senderGroups.values()) list.add(groupRow(g, g.signals.isEmpty() ? "" : "  <font color='#666666'>signals " + escape(String.join(", ", g.signals)) + "</font>", t));
-        if (!t.heard.isEmpty() || !t.fromGame.isEmpty()) {
-            StringBuilder r = new StringBuilder();
-            if (!t.heard.isEmpty()) r.append("reacts to ").append(escape(String.join(", ", t.heard)));
-            if (!t.fromGame.isEmpty()) r.append(r.length() > 0 ? "; " : "").append("from the game: ").append(escape(String.join(", ", t.fromGame)));
-            JLabel l = new JLabel("<html><body style='width:300px'>" + r + "</body></html>");
-            l.setBorder(BorderFactory.createEmptyBorder(1, 24, 3, 4));
-            l.setAlignmentX(LEFT_ALIGNMENT);
-            list.add(l);
-        }
-    }
-
-    private JLabel section(String text) {
-        JLabel l = new JLabel("<html><i>" + text + "</i></html>");
-        l.setBorder(BorderFactory.createEmptyBorder(2, 18, 0, 4));
-        l.setAlignmentX(LEFT_ALIGNMENT);
+    private static JComponent problem(String text, Ui.Tone tone) {
+        Ui.Text l = Ui.wrap(text, Ui.Role.SMALL, 230).tone(tone.color());
+        l.setIcon((tone == Ui.Tone.ERROR ? Ui.Glyph.ERROR : Ui.Glyph.WARNING).icon(12, tone));
         return l;
     }
 
-    private JPanel groupRow(SceneTools.Group g, String extra, SceneTools.TagInfo t) {
-        int n = g.entries.size();
+    /** What is behind an open tag: each kind of thing that has it, each kind that sends to it (with its signals), what they react to. */
+    private void details(JPanel body, SceneTools.TagInfo t) {
+        if (!t.holderGroups.isEmpty()) {
+            body.add(Ui.section("Has the tag", null));
+            for (SceneTools.Group g : t.holderGroups.values()) body.add(groupLine(g, t, null));
+        }
+        if (!t.senderGroups.isEmpty()) {
+            body.add(Ui.section("Sends to it", null));
+            for (SceneTools.Group g : t.senderGroups.values()) body.add(groupLine(g, t, g.signals));
+        }
+        if (!t.heard.isEmpty() || !t.fromGame.isEmpty()) {
+            body.add(Ui.section("Reacts to", null));
+            List<java.awt.Component> chips = new ArrayList<>();
+            for (String h : t.heard) chips.add(Ui.chip(h, t.sent.containsKey(h) ? Ui.Tone.SIGNAL : Ui.Tone.WARNING, Ui.Glyph.SIGNAL));
+            for (String h : t.fromGame) chips.add(Ui.chip(h + " (game)", Ui.Tone.NEUTRAL, Ui.Glyph.SIGNAL));
+            body.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
+        }
+    }
+
+    private JComponent groupLine(SceneTools.Group g, SceneTools.TagInfo t, Set<String> signals) {
+        JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
         String name = g.config.isEmpty() ? "(no configuration)" : g.config;
-        JPanel row = row(n + " x " + escape(g.kind + ": " + name) + extra, 205,
-            button("Go", () -> goNext(t.tag + "|" + g.kind + g.config, g.entries), "Go to them (again for the next one)"),
-            button("Select", () -> select(g.entries), "Select them in the editor"));
-        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(0, 18, 0, 0), row.getBorder()));
+        int i = name.lastIndexOf('/');
+        JPanel left = Ui.stack(1);
+        left.add(Ui.html("<b>" + g.entries.size() + "\u00d7</b> " + Ui.escape(i >= 0 ? name.substring(i + 1) : name) + " <font color='" + Ui.css(Ui.muted()) + "'>" + Ui.escape(g.kind) + "</font>", Ui.Role.BODY, 190));
+        if (signals != null && !signals.isEmpty()) {
+            List<java.awt.Component> chips = new ArrayList<>();
+            for (String s : signals) chips.add(Ui.chip(s, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL));
+            left.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
+        }
+        row.add(left, BorderLayout.CENTER);
+        row.add(Ui.actions(Ui.icon(Ui.Glyph.GO, () -> goNext(t.tag + "|" + g.kind + g.config, g.entries), "Go to them (again for the next one)"),
+            Ui.icon(Ui.Glyph.SELECT, () -> select(g.entries), "Select them")), BorderLayout.EAST);
+        row.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
+        row.setAlignmentX(LEFT_ALIGNMENT);
         return row;
     }
 
@@ -169,17 +217,12 @@ final class TagsTool extends PanelTool {
         try {
             WireModel.Change c = SceneTools.renameTag(scene(), cfg(), t.tag, nw);
             if (!c.isEmpty()) host.apply(c);
-            say(status, c.notes.isEmpty() ? "Done." : c.notes.get(c.notes.size() - 1), c.isEmpty());
+            status.say(c.notes.isEmpty() ? "Done." : c.notes.get(c.notes.size() - 1), c.isEmpty() ? Ui.Tone.ERROR : Ui.Tone.OK);
             if (open.remove(t.tag)) open.add(nw);
         } catch (RuntimeException ex) {
-            say(status, "Could not rename: " + ex, true);
+            status.say("Could not rename: " + ex, Ui.Tone.ERROR);
             ex.printStackTrace();
         }
         SwingUtilities.invokeLater(this::refresh);
-    }
-
-    @SuppressWarnings("unused")
-    private static JComponent[] none() {
-        return new JComponent[0];
     }
 }

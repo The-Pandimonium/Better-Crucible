@@ -403,7 +403,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
      * has layers of its own). The section is hidden for them, as the editor already hides it for the Notes, unless View > Always Show Layers is on.
      */
     private static final java.util.Set<String> NO_LAYERS = java.util.Set.of(
-        "palette", "notepad", "errors", "find", "tags", "lint", "stats", "marks", "measure", "prefab");
+        "palette", "notepad", "errors", "find", "tags", "lint", "stats", "marks", "measure", "walkable", "prefab");
     private static Boolean alwaysLayers;
 
     /** View > Always Show Layers: the Layers section for every tool; off until switched on, and remembered. */
@@ -441,6 +441,9 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     @Override
     protected void setScene(com.threerings.tudey.data.TudeySceneModel scene) {
+        // the Layer tool listens to the Layers panel, which the game may tell of the scene first (the tools are told in the order of a hash map):
+        // it would then read a scene it has not been given, throw, and stop the editor starting. It is given the scene before the others.
+        for (EditorTool t : _tools.values()) if (t instanceof com.threerings.tudey.tools.LayerChanger) t.sceneChanged(scene);
         java.util.Map<String, EditorTool> held = new java.util.LinkedHashMap<>();
         for (java.util.Map.Entry<String, EditorTool> en : _tools.entrySet()) if (en.getValue() != _activeTool && heavy(en.getValue())) held.put(en.getKey(), en.getValue());
         for (String k : held.keySet()) _tools.remove(k);
@@ -511,7 +514,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     /** The Errors tool; set while the editor builds its tool bar (before this class's own fields are set up, so it has no initializer). */
     private ErrorsTool errors;
-    private WireTool wire;
+    WireTool wire;
     /** The extra tools of the third row (set while the tool bar is built, so no initializer). */
     private java.util.List<PanelTool> panelTools;
     /** The tool bar, and its buttons by the name of the tool (set when the tool bar is complete). */
@@ -534,6 +537,12 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         super.addTool(toolbar, group, name, tool);
         if ("notepad".equals(name) && wire == null) {
             wire = new WireTool(this, new WireTool.Host() {
+                @Override
+                public float[] lookAt() {
+                    float[] s = cam.state();
+                    return s == null ? null : new float[] {s[0], s[1], s[2]};
+                }
+
                 @Override
                 public com.threerings.tudey.data.TudeySceneModel scene() {
                     return _scene;
@@ -592,6 +601,9 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             addPanel(toolbar, group, "marks", new BookmarksTool(this, panel));
             addPanel(toolbar, group, "measure", measure = new MeasureTool(this, panel));
             addPanel(toolbar, group, "replace", new ReplaceTool(this, panel));
+            WalkTool walk = new WalkTool(this, panel);
+            addPanel(toolbar, group, "walkable", walk);
+            errors.showWalkable = () -> setActiveTool(walk);
             captureToolbar(toolbar);
         }
     }
@@ -665,6 +677,17 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         panelTools.add(tool);
         record(name);
         super.addTool(toolbar, group, name, tool);
+    }
+
+    /** The game's validation messages for the scene shown now; for the checks. */
+    java.util.List<String> validationNow() {
+        com.samskivert.util.Tuple<Boolean, java.util.List<String>> r = handleActionEvent();
+        return r.right == null ? new ArrayList<String>() : new ArrayList<String>(r.right);
+    }
+
+    /** The kind of level shown now; for the checks. */
+    Object loveTypeNow() {
+        return loveType;
     }
 
     /** Where the camera is (see {@code Cam.state}); null when it cannot be told. */
@@ -1056,6 +1079,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     private PanelTool.Host panelHost() {
         return new PanelTool.Host() {
             @Override
+            public Object loveType() {
+                return loveType;
+            }
+
+            @Override
             public com.threerings.tudey.data.TudeySceneModel scene() {
                 return _scene;
             }
@@ -1139,6 +1167,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     }
 
     /** The scene the editor shows (the outlines of the tools are each for one scene: one tab's are not drawn over another's). */
+    /** The scene shown (for the tests). */
+    com.threerings.tudey.data.TudeySceneModel shownSceneModel() {
+        return _scene;
+    }
+
     static Object shownScene(com.threerings.tudey.tools.SceneEditor e) {
         return e instanceof ControlledEditor c ? c._scene : null;
     }
