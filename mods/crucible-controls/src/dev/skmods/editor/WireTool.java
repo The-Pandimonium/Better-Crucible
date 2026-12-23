@@ -255,6 +255,7 @@ public final class WireTool extends EditorTool {
         rulesShown = 0;
         sendRulesShown = 0;
         ownRulesShown = 0;
+        rulesSections = 0;
         linkRowsShown = 0;
         TudeySceneModel.Entry src = current();
         ConfigManager cfg = _editor.getConfigManager();
@@ -279,9 +280,10 @@ public final class WireTool extends EditorTool {
                 else if (!sends.isEmpty()) rows.add(Ui.section("Sends", String.valueOf(sends.size())));
                 if (sends.isEmpty() && !logic) rows.add(Ui.wrap("It does not send any signals yet.", Ui.Role.MUTED, 300));
                 for (WireModel.Slot s : sends) rows.add(section(src, s, scene, cfg));
-                if (!logic) ownRules(src, scene, cfg);
+                if (!logic) ownRules(src, scene, cfg, false);
                 for (WireModel.Slot s : slots) addRays(drawn, src, s, scene, cfg);
                 if (logic) logic(src, scene, cfg, slots);
+                if (logic && !WireModel.isMarker(src)) ownRules(src, scene, cfg, true);
                 addIncoming(drawn, src, scene, cfg);
             } catch (RuntimeException ex) {
                 System.err.println("[editor] the wire list failed: " + ex);
@@ -389,11 +391,28 @@ public final class WireTool extends EditorTool {
         return ownRulesShown;
     }
 
+    /** How many Rules sections the panel shows (for the checks). */
+    private int rulesSections;
+
+    int rulesSections() {
+        return rulesSections;
+    }
+
     /** The Rules list of a thing that holds no rules itself: every rule kept for it in a handling marker, each in a card of its own. */
-    private void ownRules(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg) {
+    private void ownRules(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, boolean holdsLogic) {
         List<WireModel.OwnRule> own = WireModel.rulesFor(scene, cfg, src);
-        if (own.isEmpty()) return;
-        rows.add(Ui.section("Rules", String.valueOf(own.size())));
+        // a thing with rules of its own (its Logic, above) lists here only those kept for it in markers, and only when there are some
+        if (own.isEmpty() && holdsLogic) return;
+        rows.add(Ui.section(holdsLogic ? "Rules in Markers" : "Rules", own.isEmpty() ? null : String.valueOf(own.size())));
+        rulesSections++;
+        if (own.isEmpty()) {
+            boolean sends = false;
+            for (WireModel.Slot s : WireModel.slots(src, cfg)) if (s.editable()) sends = true;
+            boolean controllable = !WireModel.signalsOf(src, cfg).isEmpty() && (WireModel.tagOf(src, cfg) != null || WireModel.tagControl(src, cfg) != null);
+            rows.add(Ui.wrap(sends ? "No rules are kept for it yet. Use Add Rule on one of its sends to make one."
+                : controllable ? "No rules are kept for it yet. Use Add Rule above to make a rule that controls it."
+                : "No rules are kept for it. It sends no signals and none can be sent to it, so there is nothing for a rule to hook onto.", Ui.Role.MUTED, 300));
+        }
         for (WireModel.OwnRule r : own) {
             HandlerConfig[] all = WireModel.logicOf(r.marker, cfg);
             Ui.Card card = Ui.card(Ui.Tone.ACCENT.color());
