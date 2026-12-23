@@ -16,6 +16,8 @@ final class Marker {
     private com.threerings.tudey.shape.Polygon shape;
     private long until;
     private boolean colored;
+    /** The scene it was shown on: it is drawn only while that scene is the one shown (the scenes of the other tabs have their own outlines). */
+    private Object scene;
 
     Marker(com.threerings.tudey.tools.SceneEditor editor, float r, float g, float b) {
         this.editor = editor;
@@ -46,6 +48,7 @@ final class Marker {
             shape.updateBounds();
             ((com.threerings.math.Transform3D) cursorTransform.invoke(cursor)).getTranslation().z = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(elevation) + 0.02f;
             cursorShape.invoke(cursor, shape);
+            scene = ControlledEditor.shownScene(editor);
             colored = false;
             until = System.nanoTime() + (long) (seconds * 1_000_000_000L);
             applyColor();
@@ -72,9 +75,14 @@ final class Marker {
         }
     }
 
+    /** Whether it is drawn now: shown, not yet gone, and on the scene shown. */
+    boolean visible() {
+        return cursor != null && System.nanoTime() <= until && scene == ControlledEditor.shownScene(editor);
+    }
+
     /** Called on every frame the editor draws. */
     void composite() {
-        if (cursor == null || System.nanoTime() > until) return;
+        if (!visible()) return;
         try {
             if (!colored) applyColor();
             cursorComposite.invoke(cursor);

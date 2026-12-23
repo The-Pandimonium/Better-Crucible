@@ -111,8 +111,9 @@ final class Rays {
                         double ang = Math.toRadians(28) * side;
                         float cx = (float) (-dx * Math.cos(ang) + dy * Math.sin(ang));
                         float cy = (float) (-dx * Math.sin(ang) - dy * Math.cos(ang));
-                        GL11.glVertex3f(r.x2, r.y2, r.z);
-                        GL11.glVertex3f(r.x2 + cx * 0.6f, r.y2 + cy * 0.6f, r.z);
+                        float tip = Float.isNaN(r.z2) ? r.z : r.z2; // the head sits at the far end, at its height
+                        GL11.glVertex3f(r.x2, r.y2, tip);
+                        GL11.glVertex3f(r.x2 + cx * 0.6f, r.y2 + cy * 0.6f, tip);
                     }
                 }
             }
@@ -126,6 +127,8 @@ final class Rays {
     private java.lang.reflect.Method cursorShape, cursorTransform, cursorComposite;
     private final RayShape shape = new RayShape();
     private boolean shown;
+    /** The scene they were shown on: drawn only while it is the one shown. */
+    private Object scene;
 
     Rays(com.threerings.tudey.tools.SceneEditor editor) {
         this.editor = editor;
@@ -146,6 +149,7 @@ final class Rays {
             ((com.threerings.math.Transform3D) cursorTransform.invoke(cursor)).getTranslation().z = z;
             cursorShape.invoke(cursor, shape);
             shown = !rays.isEmpty();
+            scene = ControlledEditor.shownScene(editor);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             System.err.println("[editor] could not draw the rays: " + ex);
         }
@@ -155,9 +159,14 @@ final class Rays {
         shown = false;
     }
 
+    /** Whether they are drawn now: shown, and on the scene shown. */
+    boolean visible() {
+        return shown && cursor != null && scene == ControlledEditor.shownScene(editor);
+    }
+
     /** Called on every frame the editor draws. */
     void composite() {
-        if (!shown || cursor == null) return;
+        if (!visible()) return;
         try {
             cursorComposite.invoke(cursor);
         } catch (ReflectiveOperationException ex) {

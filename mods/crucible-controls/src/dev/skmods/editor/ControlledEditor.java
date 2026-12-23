@@ -1138,6 +1138,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         return super.createIcon(name);
     }
 
+    /** The scene the editor shows (the outlines of the tools are each for one scene: one tab's are not drawn over another's). */
+    static Object shownScene(com.threerings.tudey.tools.SceneEditor e) {
+        return e instanceof ControlledEditor c ? c._scene : null;
+    }
+
     /** The red mark of the Errors tool shows whichever tool is chosen. */
     @Override
     protected void compositeView() {
