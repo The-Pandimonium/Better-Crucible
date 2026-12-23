@@ -9,5 +9,11 @@ public final class Patches implements ModPatches {
     public void apply(Patcher p) throws Exception {
         p.retargetSuper("com.threerings.projectx.tools.CrucibleSceneEditor", "dev.skmods.editor.ControlledEditor");
         p.retargetSuper("com.threerings.projectx.tools.CrucibleSceneEditor$SceneEditorPrefsImpl", "com.threerings.tudey.tools.ControlledPrefs");
+        // the Ground and Wall brushes fill an area a tile at a time, searching all that is left for each: quick searches in place of the game's (see FastPaint)
+        String painter = "com.threerings.tudey.util.TilePainter", set = "com.threerings.tudey.util.CoordSet", rect = "Lcom/threerings/opengl/gui/e/Rectangle;", coord = "Lcom/threerings/tudey/util/Coord;";
+        p.redirectCalls(painter, null, set, "getLargestRegion", "(" + rect + ")" + rect,
+            Hook.of("dev.skmods.editor.FastPaint", "largestRegion", "(Lcom/threerings/tudey/util/CoordSet;" + rect + ")" + rect));
+        p.redirectCalls(painter, null, set, "pickRandom", "(II" + coord + ")" + coord,
+            Hook.of("dev.skmods.editor.FastPaint", "pickRandom", "(Lcom/threerings/tudey/util/CoordSet;II" + coord + ")" + coord));
     }
 }
