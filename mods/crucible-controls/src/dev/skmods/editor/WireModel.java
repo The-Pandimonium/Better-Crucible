@@ -1529,7 +1529,7 @@ final class WireModel {
                 HandlerConfig r = (HandlerConfig) rule.clone();
                 if (r instanceof HandlerConfig.Signal) ((HandlerConfig.Signal) r).name = d.signal;
                 Change change = new Change();
-                addRuleTo(change, cfg, m, r);
+                addRuleTo(change, cfg, m, r, near);
                 if (r instanceof HandlerConfig.Signal) change.notes.add("it runs when " + describe(near, cfg) + " sends \u201c" + d.signal + "\u201d (" + from.title() + ")");
                 change.tag = d.tag;
                 return change;
@@ -1539,7 +1539,7 @@ final class WireModel {
         if (home != null) {
             // the thing already has a handling marker: the rule joins its rules there, rather than a second marker beside the first
             Change change = new Change();
-            addRuleTo(change, cfg, home, rule);
+            addRuleTo(change, cfg, home, rule, near);
             String tag = tagOf(home, cfg);
             if (from != null) {
                 List<Hop> hops = from.hops(scene, cfg);
@@ -1565,7 +1565,7 @@ final class WireModel {
         int step = elevationOf(scene, near, cfg, 0);
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
-        args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        args(m.placeable, true).put("Handlers", new HandlerConfig[] {fitted(rule, cfg, near, m, change)});
         keptFor(scene, cfg, change, near);
         if (from != null) {
             List<Hop> hops = from.hops(scene, cfg);
@@ -1591,7 +1591,7 @@ final class WireModel {
         TudeySceneModel.Entry home = ruleHome(scene, cfg, near);
         if (home != null) {
             Change change = new Change();
-            addRuleTo(change, cfg, home, rule);
+            addRuleTo(change, cfg, home, rule, near);
             change.tag = tagOf(home, cfg);
             return change;
         }
@@ -1599,7 +1599,7 @@ final class WireModel {
         int step = elevationOf(scene, near, cfg, 0);
         Change change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(step));
         TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
-        args(m.placeable, true).put("Handlers", new HandlerConfig[] {(HandlerConfig) rule.clone()});
+        args(m.placeable, true).put("Handlers", new HandlerConfig[] {fitted(rule, cfg, near, m, change)});
         keptFor(scene, cfg, change, near);
         return change;
     }
@@ -1689,6 +1689,73 @@ final class WireModel {
         return out;
     }
 
+    /** True when a thing is a trap (its configuration says so, or it answers a trap's signals). */
+    static boolean isTrap(TudeySceneModel.Entry e, ConfigManager cfg) {
+        if (!hasConfig(e)) return false;
+        String name = ref(e).getName();
+        if (name != null && name.toLowerCase(java.util.Locale.ROOT).contains("trap")) return true;
+        Set<String> s = signalsOf(e, cfg);
+        return s.contains("RESET") && s.contains("DOWN");
+    }
+
+    /**
+     * A copy of a rule for a thing, to be kept in a marker: a rule about something entering, leaving or touching is given the thing's outline (an
+     * area's own shape, else the thing's footprint), in the marker's own space, so that it watches the thing and not the marker. A shape chosen in
+     * the rule window is kept.
+     */
+    static HandlerConfig fitted(HandlerConfig rule, ConfigManager cfg, TudeySceneModel.Entry thing, TudeySceneModel.Entry marker, Change change) {
+        HandlerConfig r = (HandlerConfig) rule.clone();
+        if (thing == null || marker == null || thing == marker || !(marker instanceof TudeySceneModel.PlaceableEntry)) return r;
+        boolean base = r instanceof HandlerConfig.BaseIntersection && !(r instanceof com.threerings.projectx.dungeon.config.DungeonHandlerConfig.Damage);
+        boolean once = r instanceof com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection;
+        if (!base && !once) return r;
+        HandlerConfig.IntersectionShape cur = base ? ((HandlerConfig.BaseIntersection) r).shape : ((com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection) r).shape;
+        if (cur != null && !(cur instanceof HandlerConfig.DefaultShape)) return r;
+        HandlerConfig.IntersectionShape s = outlineIn(cfg, thing, ((TudeySceneModel.PlaceableEntry) marker).transform);
+        if (s == null) return r;
+        if (base) ((HandlerConfig.BaseIntersection) r).shape = s;
+        else ((com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection) r).shape = s;
+        if (change != null) change.notes.add("the rule watches the outline of " + describe(thing, cfg) + ", not the marker");
+        return r;
+    }
+
+    /** A thing's outline (an area's own shape, a polygon footprint, else its bounds), as an intersection shape in the space of a marker's transform. */
+    static HandlerConfig.IntersectionShape outlineIn(ConfigManager cfg, TudeySceneModel.Entry thing, com.threerings.math.Transform3D at) {
+        List<float[]> pts = new ArrayList<>();
+        try {
+            com.threerings.tudey.shape.Shape sh = thing.createShape(cfg);
+            if (sh instanceof com.threerings.tudey.shape.Polygon) {
+                com.threerings.tudey.shape.Polygon p = (com.threerings.tudey.shape.Polygon) sh;
+                for (int i = 0; i < p.getVertexCount(); i++) pts.add(new float[] {p.getVertex(i).x, p.getVertex(i).y});
+            }
+        } catch (RuntimeException e) {
+            // no shape of its own: its bounds
+        }
+        if (pts.size() < 3) {
+            pts.clear();
+            float[] b = bounds(thing, cfg);
+            if (b[2] - b[0] <= 0 || b[3] - b[1] <= 0) return null;
+            pts.add(new float[] {b[0], b[1]});
+            pts.add(new float[] {b[2], b[1]});
+            pts.add(new float[] {b[2], b[3]});
+            pts.add(new float[] {b[0], b[3]});
+        }
+        com.threerings.math.Transform3D inv = at == null ? new com.threerings.math.Transform3D() : at.invert();
+        float z = at == null ? 0f : at.getTranslation().z;
+        com.threerings.tudey.shape.config.ShapeConfig.Polygon poly = new com.threerings.tudey.shape.config.ShapeConfig.Polygon();
+        poly.vertices = new com.threerings.tudey.shape.config.ShapeConfig.Vertex[pts.size()];
+        for (int i = 0; i < pts.size(); i++) {
+            com.threerings.math.Vector3f v = inv.transformPoint(new com.threerings.math.Vector3f(pts.get(i)[0], pts.get(i)[1], z), new com.threerings.math.Vector3f());
+            com.threerings.tudey.shape.config.ShapeConfig.Vertex vx = new com.threerings.tudey.shape.config.ShapeConfig.Vertex();
+            vx.x = v.x;
+            vx.y = v.y;
+            poly.vertices[i] = vx;
+        }
+        HandlerConfig.TransformedShape ts = new HandlerConfig.TransformedShape();
+        ts.shape = poly;
+        return ts;
+    }
+
     /** The tag of the logic marker that keeps a thing's rules: named after the thing, so that the marker is known to be its own. */
     static String rulesTag(TudeySceneModel.Entry e) {
         return "_" + nameWord(e) + "-" + keyWord(e) + "-rules";
@@ -1734,13 +1801,13 @@ final class WireModel {
     }
 
     /** Adds a rule at the end of a handling marker's rules, in a change. */
-    static void addRuleTo(Change change, ConfigManager cfg, TudeySceneModel.Entry marker, HandlerConfig rule) {
+    static void addRuleTo(Change change, ConfigManager cfg, TudeySceneModel.Entry marker, HandlerConfig rule, TudeySceneModel.Entry thing) {
         String param = handlersParam(marker, cfg);
         TudeySceneModel.Entry copy = copyIn(change, marker);
         HandlerConfig[] all = handlersOf(copy, cfg, param);
         HandlerConfig[] next = (HandlerConfig[]) Array.newInstance(HandlerConfig.class, all.length + 1);
         System.arraycopy(all, 0, next, 0, all.length);
-        next[all.length] = (HandlerConfig) rule.clone();
+        next[all.length] = fitted(rule, cfg, thing, marker, change);
         args(ref(copy), true).put(param, next);
         change.notes.add("added the rule to " + describe(marker, cfg) + " (it has " + next.length + " rules)");
     }
