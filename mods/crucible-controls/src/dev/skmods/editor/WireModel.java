@@ -869,8 +869,16 @@ final class WireModel {
     /** The handling marker that answers to this tag, or null. */
     static TudeySceneModel.Entry markerOf(TudeySceneModel scene, ConfigManager cfg, String tag) {
         if (tag == null || tag.isEmpty()) return null;
-        for (TudeySceneModel.Entry en : scene.getEntries()) if (isMarker(en) && tag.equals(tagOf(en, cfg))) return en;
-        return null;
+        TudeySceneModel.Entry found = null;
+        for (TudeySceneModel.Entry en : scene.getEntries()) {
+            if (!hasConfig(en)) continue;
+            if (isMarker(en)) {
+                if (found == null && tag.equals(tagOf(en, cfg))) found = en;
+            } else if (tagsOf(en, cfg).contains(tag)) {
+                return null; // a marker that shares a thing's tag listens to what the thing is told: it is not the thing, nor a relay to it
+            }
+        }
+        return found;
     }
 
     // ---- slots: the places where a thing sends signals ----
@@ -1670,12 +1678,14 @@ final class WireModel {
             HandlerConfig[] all = logicOf(m, cfg);
             if (all == null) continue;
             String tag = tagOf(m, cfg);
-            boolean mine = tag != null && sendsTo.contains(tag), kept = isKeptFor(scene, cfg, m, thing);
+            // a marker it sends to (one that shares another thing's tag only listens to that thing: sending there is sending to the thing)
+            boolean mine = tag != null && sendsTo.contains(tag) && markerOf(scene, cfg, tag) != null, kept = isKeptFor(scene, cfg, m, thing);
+            boolean listens = kept && own.contains(tag);
             for (int i = 0; i < all.length; i++) {
                 // the rules its own signals set off are shown under its sends
                 boolean setOff = all[i] instanceof HandlerConfig.Signal && mine;
                 if ((kept || mine) && !setOff && seen.add(m.getKey() + "#" + i))
-                    out.add(new OwnRule(m, i, "In " + describe(m, cfg) + (kept ? ", kept for it" : ", which it sends to")));
+                    out.add(new OwnRule(m, i, "In " + describe(m, cfg) + (listens ? ", which hears what it is told" : kept ? ", kept for it" : ", which it sends to")));
             }
             if (own.isEmpty()) continue;
             for (Slot s : slots(m, cfg)) {
@@ -1687,6 +1697,116 @@ final class WireModel {
             }
         }
         return out;
+    }
+
+    /** What sort of thing it is, for the rules that fit it (by its configuration's name). */
+    enum ThingKind { LEVER, BUTTON, PLAYER_AREA, STARTUP, REMOVED, INTERVAL, TRIGGER, DOOR, TRAP, OTHER }
+
+    static ThingKind kindOf(TudeySceneModel.Entry e, ConfigManager cfg) {
+        if (!hasConfig(e)) return ThingKind.OTHER;
+        String n = String.valueOf(ref(e).getName()).toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("/switch/lever") || n.contains("toggle") && n.contains("switch")) return ThingKind.LEVER;
+        if (n.contains("/switch/button") || n.contains("pressure plate")) return ThingKind.BUTTON;
+        if (e instanceof TudeySceneModel.AreaEntry && n.startsWith("player enter")) return ThingKind.PLAYER_AREA;
+        if (n.startsWith("trigger/start up")) return ThingKind.STARTUP;
+        if (n.startsWith("trigger/actor removed")) return ThingKind.REMOVED;
+        if (n.startsWith("trigger/interval")) return ThingKind.INTERVAL;
+        if (n.startsWith("trigger/")) return ThingKind.TRIGGER;
+        if (n.contains("/door/") || n.contains("/barrier/") || n.contains("gate")) return ThingKind.DOOR;
+        if (isTrap(e, cfg)) return ThingKind.TRAP;
+        return ThingKind.OTHER;
+    }
+
+    /**
+     * A rule set off by several sends of a thing (a lever hit either way: both its states): each send sends the rule's signal to the marker that
+     * keeps the thing's rules, or the rule hears what a send already sends there (one rule for each signal, when they differ). One change.
+     */
+    static Change ruleOnSends(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry thing, HandlerConfig.Signal rule, List<Slot> from) {
+        // a marker they all send to already, else the thing's own (or a new one beside it)
+        TudeySceneModel.Entry shared = null;
+        boolean all = !from.isEmpty();
+        for (Slot s : from) {
+            TudeySceneModel.Entry m = null;
+            for (Hop d : s.sends(scene, cfg)) {
+                TudeySceneModel.Entry x = markerOf(scene, cfg, d.tag);
+                if (x != null && logicOf(x, cfg) != null) m = x;
+            }
+            if (m == null || shared != null && !shared.getKey().equals(m.getKey())) all = false;
+            else shared = m;
+        }
+        Change change;
+        TudeySceneModel.Entry home = all ? shared : ruleHome(scene, cfg, thing);
+        String tag;
+        Set<String> signals = new LinkedHashSet<>();
+        if (home == null) {
+            float[] b = bounds(thing, cfg);
+            change = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(elevationOf(scene, thing, cfg, 0)));
+            keptFor(scene, cfg, change, thing);
+            tag = change.tag;
+        } else {
+            change = new Change();
+            tag = tagOf(home, cfg);
+        }
+        for (Slot s : from) {
+            String heard = null;
+            for (Hop d : s.sends(scene, cfg)) if (tag.equals(d.tag)) heard = d.signal;
+            if (heard == null) {
+                List<Hop> hops = s.hops(scene, cfg);
+                hops.add(new Hop(rule.name, tag));
+                s.set(scene, cfg, hops, change);
+                heard = rule.name;
+            }
+            signals.add(heard);
+        }
+        List<HandlerConfig> rules = new ArrayList<>();
+        for (String sig : signals) {
+            HandlerConfig.Signal r = (HandlerConfig.Signal) rule.clone();
+            r.name = sig;
+            rules.add(r);
+        }
+        if (home == null) {
+            TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) change.added.get(0);
+            args(m.placeable, true).put("Handlers", rules.toArray(new HandlerConfig[0]));
+        } else {
+            for (HandlerConfig r : rules) addRuleTo(change, cfg, home, r, thing);
+        }
+        change.notes.add("it runs when " + describe(thing, cfg) + " sends " + (signals.size() == 1 ? "\u201c" + signals.iterator().next() + "\u201d" : signals.size() + " signals (a rule for each)"));
+        change.tag = tag;
+        return change;
+    }
+
+    /**
+     * A rule set off by what a thing is told (a gate told to open): it is kept in a marker that shares the thing's tag, so that it hears what the
+     * thing hears. The thing is given a tag when it has none; an existing marker of that tag keeps the new rule too. One change.
+     */
+    static Change ruleOnHeard(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry thing, HandlerConfig rule) {
+        Change change = new Change();
+        String tag = tagOf(thing, cfg);
+        if (tag == null) {
+            Control ctl = tagControl(thing, cfg);
+            if (ctl == null) {
+                change.notes.add("not changed: " + describe(thing, cfg) + " can have no tag, so nothing can hear what it is told");
+                return change;
+            }
+            tag = plannedTag(scene, cfg, thing);
+            ctl.write(copyIn(change, thing), tag);
+            change.notes.add("gave " + describe(thing, cfg) + " the tag " + tag);
+        }
+        TudeySceneModel.Entry listener = null;
+        for (TudeySceneModel.Entry en : scene.getEntries()) if (isMarker(en) && logicOf(en, cfg) != null && tag.equals(tagOf(en, cfg))) listener = en;
+        if (listener != null) {
+            addRuleTo(change, cfg, listener, rule, thing);
+        } else {
+            float[] b = bounds(thing, cfg);
+            Change made = newLogicMarker(scene, cfg, b[2] + 0.5f, (b[1] + b[3]) / 2f, com.threerings.tudey.util.TudeySceneMetrics.getTileZ(elevationOf(scene, thing, cfg, 0)));
+            TudeySceneModel.PlaceableEntry m = (TudeySceneModel.PlaceableEntry) made.added.get(0);
+            args(m.placeable, true).put("Tag", tag);
+            args(m.placeable, true).put("Handlers", new HandlerConfig[] {fitted(rule, cfg, thing, m, change)});
+            change.added.add(m);
+            change.notes.add("placed a logic marker that hears what " + describe(thing, cfg) + " is told (tagged " + tag + ")");
+        }
+        change.tag = tag;
+        return change;
     }
 
     /** True when a thing is a trap (its configuration says so, or it answers a trap's signals). */
@@ -1780,6 +1900,7 @@ final class WireModel {
         String tag = tagOf(marker, cfg);
         if (tag == null) return false;
         if (tag.equals(rulesTag(thing))) return true;
+        if (isMarker(marker) && !isMarker(thing) && tagsOf(thing, cfg).contains(tag)) return true; // it hears what the thing is told
         if (!tag.startsWith("logic-")) return false;
         float[] b = bounds(thing, cfg), mb = bounds(marker, cfg);
         float x = (float) Math.floor(b[2] + 0.5f) + 0.5f, y = (float) Math.floor((b[1] + b[3]) / 2f) + 0.5f;

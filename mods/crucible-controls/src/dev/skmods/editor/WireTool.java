@@ -414,14 +414,20 @@ public final class WireTool extends EditorTool {
         List<WireModel.OwnRule> own = WireModel.rulesFor(scene, cfg, src);
         // a thing with rules of its own (its Logic, above) lists here only those kept for it in markers, and only when there are some
         if (own.isEmpty() && holdsLogic) return;
-        rows.add(Ui.section(holdsLogic ? "Rules in Markers" : "Rules", own.isEmpty() ? null : String.valueOf(own.size())));
+        JPanel head = Ui.clear(new JPanel(new BorderLayout()));
+        head.add(Ui.section(holdsLogic ? "Rules in Markers" : "Rules", own.isEmpty() ? null : String.valueOf(own.size())), BorderLayout.CENTER);
+        // Add Rule for the thing: the rules that fit what it is (a lever is hit, a button pressed, a gate told to open ...)
+        final List<RuleChoice> choices = holdsLogic ? new ArrayList<>() : thingRules(src, null, scene, cfg);
+        if (!choices.isEmpty()) {
+            Ui.Flat add = Ui.primary("Add Rule", Ui.Glyph.PLUS, null, "Make a rule for it, from the ones that fit what it is. It is kept in a handling marker for it.");
+            add.addActionListener(ev -> choiceMenu(choices, scene, cfg).show(add, 0, add.getHeight()));
+            head.add(add, BorderLayout.EAST);
+        }
+        head.setAlignmentX(LEFT_ALIGNMENT);
+        rows.add(head);
         rulesSections++;
         if (own.isEmpty()) {
-            boolean sends = false;
-            for (WireModel.Slot s : WireModel.slots(src, cfg)) if (s.editable()) sends = true;
-            boolean controllable = !WireModel.signalsOf(src, cfg).isEmpty() && (WireModel.tagOf(src, cfg) != null || WireModel.tagControl(src, cfg) != null);
-            rows.add(Ui.wrap(sends ? "No rules are kept for it yet. Use Add Rule on one of its sends to make one."
-                : controllable ? "No rules are kept for it yet. Use Add Rule above to make a rule that controls it."
+            rows.add(Ui.wrap(!choices.isEmpty() ? "No rules are kept for it yet. Use Add Rule to make one."
                 : "No rules are kept for it. It sends no signals and none can be sent to it, so there is nothing for a rule to hook onto.", Ui.Role.MUTED, 300));
         }
         for (WireModel.OwnRule r : own) {
@@ -431,6 +437,125 @@ public final class WireTool extends EditorTool {
             rows.add(card);
             ownRulesShown++;
         }
+    }
+
+    /** One choice of Add Rule for a thing that holds no rules itself: what it says, the kind of rule, the signal it hears, and where it is put. */
+    private static final class RuleChoice {
+        final String label;
+        final Ui.Glyph glyph;
+        final Class<? extends HandlerConfig> type;
+        final String signal;
+        final java.util.function.Function<HandlerConfig, WireModel.Change> place;
+
+        RuleChoice(String label, Ui.Glyph glyph, Class<? extends HandlerConfig> type, String signal, java.util.function.Function<HandlerConfig, WireModel.Change> place) {
+            this.label = label;
+            this.glyph = glyph;
+            this.type = type;
+            this.signal = signal;
+            this.place = place;
+        }
+    }
+
+    /** What one send of a thing means, in the words of its kind ("When it is pressed" for a button's). */
+    static String sendWords(WireModel.ThingKind kind, String configName, String title, int sends) {
+        switch (kind) {
+            case LEVER:
+                return "When it is hit and switches to " + title;
+            case BUTTON:
+                String pressed = String.valueOf(configName).toLowerCase(java.util.Locale.ROOT).contains("one-time") ? "When it is pressed (it works once)" : "When it is pressed";
+                return sends > 1 ? pressed + " (" + title + ")" : pressed;
+            case PLAYER_AREA:
+                return "When a player enters it";
+            case STARTUP:
+                return "When the level starts (its own trigger)";
+            case REMOVED:
+                return "When its actor is removed";
+            case INTERVAL:
+                return "Each time its interval passes";
+            case TRIGGER:
+                return sends > 1 ? "When it fires (" + title + ")" : "When it fires";
+            default:
+                return "When it sends \u201c" + title + "\u201d";
+        }
+    }
+
+    /** The signals a thing answers, in the order that reads naturally (open, close, toggle; up, down, reset), then the rest by name. */
+    static List<String> toldOrder(Set<String> signals) {
+        List<String> first = java.util.Arrays.asList("open", "close", "toggle", "UP", "DOWN", "RESET", "activate", "reset", "next");
+        List<String> out = new ArrayList<>();
+        for (String s : first) if (signals.contains(s)) out.add(s);
+        for (String s : new TreeSet<>(signals)) if (!out.contains(s)) out.add(s);
+        return out;
+    }
+
+    /** What a signal a thing answers means for it ("When it is told to open" for a gate). */
+    static String toldWords(String signal) {
+        return signal.matches("[a-z][a-z ]*") ? "When it is told to " + signal : "When it is told \u201c" + signal + "\u201d";
+    }
+
+    /**
+     * The rules that fit a thing that holds no rules itself, in order: what it does (from its sends, in the words of its kind: a lever hit either way
+     * or into one state, a button pressed, a player entering an area, a trigger firing), what it can be told (a gate told to open; the rule hears what
+     * the thing hears), something entering, leaving or touching an area, and the rules any thing can have. For one send ({@code only}), what that
+     * send does, an area's shape rules and the rules any thing can have. Only kinds the level's type allows.
+     */
+    List<RuleChoice> thingRules(final TudeySceneModel.Entry src, WireModel.Slot only, final TudeySceneModel scene, final ConfigManager cfg) {
+        List<RuleChoice> out = new ArrayList<>();
+        WireModel.ThingKind kind = WireModel.kindOf(src, cfg);
+        String name = WireModel.hasConfig(src) ? WireModel.ref(src).getName() : "";
+        final List<WireModel.Slot> sends = new ArrayList<>();
+        for (WireModel.Slot s : WireModel.slots(src, cfg)) if (s.editable()) sends.add(s);
+        if (kind == WireModel.ThingKind.LEVER && only == null && sends.size() > 1)
+            out.add(new RuleChoice("When it is hit (either way)", Ui.Glyph.SWORD, HandlerConfig.Signal.class, "hit", h -> WireModel.ruleOnSends(scene, cfg, src, (HandlerConfig.Signal) h, sends)));
+        for (final WireModel.Slot s : sends) {
+            if (only != null && !s.is(only)) continue;
+            String signal = WireModel.ruleSignal(scene, cfg, s, sendSignal(s.title()));
+            Ui.Glyph g = kind == WireModel.ThingKind.LEVER ? Ui.Glyph.SWORD : kind == WireModel.ThingKind.BUTTON ? Ui.Glyph.CHECK : kind == WireModel.ThingKind.PLAYER_AREA ? Ui.Glyph.IN
+                : kind == WireModel.ThingKind.STARTUP ? Ui.Glyph.PLAY : kind == WireModel.ThingKind.REMOVED ? Ui.Glyph.TRASH : kind == WireModel.ThingKind.INTERVAL ? Ui.Glyph.TIMER : Ui.Glyph.OUT;
+            out.add(new RuleChoice(sendWords(kind, name, s.title(), sends.size()), g, HandlerConfig.Signal.class, signal,
+                h -> WireModel.ruleMarker(scene, cfg, src, h, s, ((HandlerConfig.Signal) h).name)));
+        }
+        if (only == null && (WireModel.tagOf(src, cfg) != null || WireModel.tagControl(src, cfg) != null))
+            for (String sig : toldOrder(WireModel.signalsOf(src, cfg)))
+                out.add(new RuleChoice(toldWords(sig), Ui.Glyph.SIGNAL, HandlerConfig.Signal.class, sig, h -> WireModel.ruleOnHeard(scene, cfg, src, h)));
+        List<RuleChoice> shape = new ArrayList<>(), any = new ArrayList<>();
+        for (Object[] k : KINDS) {
+            @SuppressWarnings("unchecked") Class<? extends HandlerConfig> type = (Class<? extends HandlerConfig>) k[1];
+            if (type == HandlerConfig.Signal.class) continue; // a thing's signals are the ones above
+            RuleFor what = (RuleFor) k[3];
+            RuleChoice c = new RuleChoice((String) k[0], (Ui.Glyph) k[2], type, null, h -> WireModel.ruleBeside(scene, cfg, src, h));
+            if (what == RuleFor.SHAPE && src instanceof TudeySceneModel.AreaEntry) shape.add(c);
+            else if (what == RuleFor.ANY) any.add(c);
+        }
+        if (src instanceof TudeySceneModel.AreaEntry) out.addAll(0, shape);
+        out.addAll(any);
+        com.google.common.base.Predicate<Class<?>> allowed = _editor.getTypeFilter();
+        if (allowed != null) out.removeIf(c -> !allowed.apply(c.type));
+        return out;
+    }
+
+    /** A menu of rule choices: picking one makes the rule (empty, hearing its signal), shows it in the rule window, and puts it in the scene. */
+    private javax.swing.JPopupMenu choiceMenu(List<RuleChoice> choices, TudeySceneModel scene, ConfigManager cfg) {
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        for (final RuleChoice c : choices) {
+            javax.swing.JMenuItem item = new javax.swing.JMenuItem(c.label, c.glyph.icon(14, Ui.Tone.ACCENT));
+            item.addActionListener(ev -> {
+                HandlerConfig h;
+                try {
+                    h = c.type.getDeclaredConstructor().newInstance();
+                } catch (ReflectiveOperationException ex) {
+                    say("Could not make that rule: " + ex);
+                    return;
+                }
+                if (h instanceof HandlerConfig.Signal) ((HandlerConfig.Signal) h).name = c.signal;
+                if (h instanceof HandlerConfig.Timer) ((HandlerConfig.Timer) h).interval = 5f;
+                if (h instanceof HandlerConfig.ActionHandlerConfig) ((HandlerConfig.ActionHandlerConfig) h).action = WireModel.emptyAction();
+                if (!ruleWindow(h, true)) return;
+                done(c.place.apply(h));
+            });
+            m.add(item);
+        }
+        return m;
     }
 
     /** One rule kept in a handling marker, shown where it belongs: a note of where it is, (its trigger,) its steps in words, and Go, Change and Remove. */
@@ -827,6 +952,14 @@ public final class WireTool extends EditorTool {
 
     /** The names of the kinds of rule Add Rule offers for a thing (for one of its sends, named), in the order shown (for the checks). */
     List<String> kindNames(TudeySceneModel.Entry thing, String send) {
+        ConfigManager cfg = _editor.getConfigManager();
+        if (thing != null && WireModel.logicOf(thing, cfg) == null) {
+            WireModel.Slot only = null;
+            if (send != null) for (WireModel.Slot s : WireModel.slots(thing, cfg)) if (s.title().equals(send)) only = s;
+            List<String> out = new ArrayList<>();
+            for (RuleChoice c : thingRules(thing, only, host.scene(), cfg)) out.add(c.label);
+            return out;
+        }
         javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
         ruleKinds(m::add, host.scene(), _editor.getConfigManager(), h -> { }, send, thing);
         List<String> out = new ArrayList<>();
@@ -925,22 +1058,7 @@ public final class WireTool extends EditorTool {
     private JComponent sendsHead(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, List<WireModel.Slot> sends) {
         JPanel head = Ui.clear(new JPanel(new BorderLayout()));
         head.add(Ui.section("Sends", sends.isEmpty() ? null : String.valueOf(sends.size())), BorderLayout.CENTER);
-        // each send has an Add Rule of its own (in its card); a thing that sends nothing has one here, for a rule that controls it
-        boolean anyEditable = false;
-        for (WireModel.Slot s : sends) if (s.editable()) anyEditable = true;
-        Set<String> hears = WireModel.signalsOf(src, cfg);
-        if (!anyEditable && !hears.isEmpty() && (WireModel.tagOf(src, cfg) != null || WireModel.tagControl(src, cfg) != null)) {
-            final String signal = hears.iterator().next(), tag = WireModel.plannedTag(scene, cfg, src);
-            javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
-            ruleKinds(m::add, scene, cfg, h -> {
-                if (h instanceof HandlerConfig.ActionHandlerConfig) ((HandlerConfig.ActionHandlerConfig) h).action = WireModel.sendTo(signal, tag);
-                if (!ruleWindow(h, true)) return;
-                done(WireModel.ruleMarker(scene, cfg, src, h, null, null));
-            }, null, src);
-            Ui.Flat add = Ui.primary("Add Rule", Ui.Glyph.PLUS, null, "Make a rule that controls it. It joins its handling marker's rules, or goes in a new logic marker beside it, and it starts out sending \u201c" + signal + "\u201d to it.");
-            add.addActionListener(ev -> m.show(add, 0, add.getHeight()));
-            head.add(add, BorderLayout.EAST);
-        }
+        // each send has an Add Rule of its own (in its card); the thing's whole list is in its Rules section
         head.setAlignmentX(LEFT_ALIGNMENT);
         return head;
     }
@@ -951,17 +1069,8 @@ public final class WireTool extends EditorTool {
      */
     private Ui.Flat addRuleFor(TudeySceneModel.Entry src, WireModel.Slot slot, TudeySceneModel scene, ConfigManager cfg) {
         Ui.Flat add = Ui.button("Add Rule", Ui.Glyph.BOLT, null, "Make a new rule for \u201c" + slot.title() + "\u201d. It joins the rules of the handling marker it already uses, or goes in a new logic marker beside it.");
-        add.addActionListener(ev -> {
-            javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
-            // the rule starts empty, as a handling marker's does; "When it sends ..." wires this send to the new marker, so the rule runs when it fires
-            ruleKinds(m::add, scene, cfg, h -> {
-                if (h instanceof HandlerConfig.Signal) ((HandlerConfig.Signal) h).name = WireModel.ruleSignal(scene, cfg, slot, ((HandlerConfig.Signal) h).name);
-                if (!ruleWindow(h, true)) return;
-                if (h instanceof HandlerConfig.Signal) done(WireModel.ruleMarker(scene, cfg, src, h, slot, ((HandlerConfig.Signal) h).name));
-                else done(WireModel.ruleBeside(scene, cfg, src, h));
-            }, slot.title(), src);
-            m.show(add, 0, add.getHeight());
-        });
+        // what this send does, in the words of what the thing is (a button pressed, a lever hit ...), then the rules any thing can have
+        add.addActionListener(ev -> choiceMenu(thingRules(src, slot, scene, cfg), scene, cfg).show(add, 0, add.getHeight()));
         return add;
     }
 
