@@ -1,20 +1,38 @@
 package dev.skmods.editor;
 
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Window;
 import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.swing.JComponent;
 import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.UIResource;
+import javax.swing.plaf.metal.MetalLookAndFeel;
+import javax.swing.plaf.metal.MetalTheme;
 
 /**
- * Edit > Preferences, "Theme" (see {@link Theme}): Swing's own look (Metal) in light or dark colours, or FlatLaf's light or dark theme as Knight
- * Launcher's other editors have it (its SpiralView module: FlatLaf, its stylesheet with the Figtree font and its focus colours). FlatLaf is not in
- * the mod: it is loaded from Knight Launcher's own files in the game's folder (the SpiralView module, else the launcher, which has the themes but not
- * the stylesheet). The dark themes also darken the editors' own colours and the view's grid and background. Remembered.
+ * Edit > Preferences, "Theme" (see {@link Theme}):
+ * <ul>
+ * <li>Light (Legacy): the editor's own look, Swing's Metal;</li>
+ * <li>Dark (Legacy): the editor as it is, with its colours made dark. Nothing is moved or replaced: the editor keeps its own components, borders, icons
+ * and layout. Metal gets a dark theme ({@link DarkMetalTheme}); the colours the editors set themselves are made dark or light one by one; dark icons are
+ * made light and disabled ones faded; HTML help pages get light text; the windows' title bars are made dark ({@link TitleBars}); the 3D view is left as
+ * the user set it;</li>
+ * <li>Light (FlatLaf) and Dark (FlatLaf): FlatLaf's light or dark theme as Knight Launcher's other editors have it (its SpiralView module: FlatLaf, its
+ * stylesheet with the Figtree font and its focus colours). FlatLaf is not in the mod: it is loaded from Knight Launcher's own files in the game's folder
+ * (the SpiralView module, else the launcher, which has the themes but not the stylesheet). The dark one also darkens the editors' own colours and the
+ * view's grid and background.</li>
+ * </ul>
+ * Remembered. Switching to another theme puts back what the one before changed.
  */
 public final class DarkMode {
     private DarkMode() {
@@ -25,10 +43,14 @@ public final class DarkMode {
     private static Theme current = Theme.LIGHT_LEGACY;
     private static ClassLoader loader;
     private static boolean styled;
+    /** The editor's own look and Metal theme, kept to be put back. */
     private static LookAndFeel light;
+    private static MetalTheme lightTheme;
     /** What the stylesheet changed in the look's settings, and what it was before (put back when dark mode is switched off). */
     private static final Map<Object, Object> before = new HashMap<>();
     private static boolean on;
+    /** Dark (Legacy) is in use: the colours-only dark, with its own darker and lighter colours, icons, pages and title bars. */
+    private static boolean legacy;
 
     /** The theme chosen: Dark (FlatLaf) for a new install; a setting from before the themes (Dark Mode on or off) is that theme. */
     public static Theme wantedTheme() {
@@ -53,12 +75,12 @@ public final class DarkMode {
         return current;
     }
 
-    /** Whether it is on now. */
+    /** Whether a dark theme is on now. */
     public static boolean on() {
         return on;
     }
 
-    /** The jar dark mode is loaded from, or null when Knight Launcher's files are not in the game's folder. */
+    /** The jar FlatLaf is loaded from, or null when Knight Launcher's files are not in the game's folder. */
     static File source() {
         File game;
         try {
@@ -89,8 +111,8 @@ public final class DarkMode {
     }
 
     /**
-     * Before the editor makes its window (called in its constructor, after the game set its own look): the dark look when it is wanted, so that
-     * nothing of the window is made in the light look first (it was white at the start, before Dark Mode was applied). Returns its argument.
+     * Before the editor makes its window (called in its constructor, after the game set its own look): the theme when it is not the editor's own, so
+     * that nothing of the window is made in the light look first (it was white at the start, before Dark Mode was applied). Returns its argument.
      */
     public static <T> T early(T arg) {
         Theme t = wantedTheme();
@@ -103,73 +125,10 @@ public final class DarkMode {
         return apply(editor, dark ? Theme.DARK_FLATLAF : Theme.LIGHT_LEGACY);
     }
 
-    /** On the Swing thread: a theme for every window; false when it could not be loaded (FlatLaf without Knight Launcher's files). */
-    public static boolean apply(Object editor, Theme theme) {
-        if (theme == current) {
-            if (theme.dark) for (Window w : Window.getWindows()) recolor(w, true); // the window made after the look was set early (its own colours)
-            view(editor, theme.dark);
-            return true;
-        }
-        try {
-            if (light == null) light = UIManager.getLookAndFeel(); // the editor's own (Swing's Metal)
-            if (theme.flat) {
-                File jar = source();
-                if (jar == null) {
-                    System.err.println("[editor] Theme: Knight Launcher's files are not in the game's folder, so FlatLaf cannot be loaded");
-                    return false;
-                }
-                if (loader == null) loader = new URLClassLoader(new URL[] {jar.toURI().toURL()}, DarkMode.class.getClassLoader());
-                unstyle();
-                LookAndFeel laf = (LookAndFeel) loader.loadClass(theme.dark ? "com.formdev.flatlaf.FlatDarkLaf" : "com.formdev.flatlaf.FlatLightLaf").getConstructor().newInstance();
-                UIManager.setLookAndFeel(laf);
-                UIManager.getLookAndFeelDefaults().put("ClassLoader", loader); // the look's own pieces come from the same jar
-                style(theme.dark);
-            } else {
-                unstyle();
-                if (!theme.dark && light != null && !(light instanceof javax.swing.plaf.metal.MetalLookAndFeel)) {
-                    UIManager.setLookAndFeel(light);
-                } else {
-                    // Swing's Metal: its own Ocean colours, or the same look in dark ones
-                    javax.swing.plaf.metal.MetalLookAndFeel.setCurrentTheme(theme.dark ? new DarkMetalTheme() : new javax.swing.plaf.metal.OceanTheme());
-                    UIManager.setLookAndFeel(new javax.swing.plaf.metal.MetalLookAndFeel());
-                }
-            }
-        } catch (Exception | LinkageError e) {
-            System.err.println("[editor] could not switch to the theme " + theme + ": " + e);
-            return false;
-        }
-        boolean dark = theme.dark;
-        current = theme;
-        on = dark;
-        switched = true;
-        watch();
-        busy = true; // what the windows' change puts in them is changed with them
-        try {
-            for (Window w : Window.getWindows()) {
-                SwingUtilities.updateComponentTreeUI(w);
-                recolor(w, dark);
-                w.repaint();
-            }
-        } finally {
-            busy = false;
-        }
-        view(editor, dark);
-        return true;
-    }
+    // ---- the look ----
 
-    // ---- the colours the editors set themselves ----
-    //
-    // The game's property editors paint their panels in light greys of their own (238, a little darker for each level of nesting, or a colour of the
-    // config's), title some borders in blue, and the mod's explanations carry colours in their HTML: none of it comes from the look, so the dark look
-    // alone left light panels with light text on them. In dark mode every such light background becomes a dark one (keeping the shades of the
-    // nesting) and every dark text colour a light one; panels made later (an entry selected, a config opened) are changed as they appear, and switching
-    // dark mode off puts the editor's own colours back.
-
-    private static final String BG = "skmods.dark.bg", FG = "skmods.dark.fg", TEXT = "skmods.dark.text", SHOWN = "skmods.dark.shown",
-        HOOKED = "skmods.dark.hooked";
-    private static final Map<javax.swing.border.TitledBorder, java.awt.Color> titles = new java.util.WeakHashMap<>();
-    private static boolean watching;
-
+    /** Counts the switches of the look: a component that was made or last updated in an earlier one may have to be updated. */
+    private static int generation;
     /**
      * Whether the look was switched yet. Switching it changes the windows' components, but a tool's panel is in the window only while its tool is
      * chosen (and other panels come and go too): one that comes back after a switch still had the other look (white lists and trees in the dark),
@@ -179,109 +138,233 @@ public final class DarkMode {
     private static boolean switched;
     private static boolean busy;
 
+    /** On the Swing thread: a theme for every window; false when it could not be loaded (FlatLaf without Knight Launcher's files). */
+    public static boolean apply(Object editor, Theme theme) {
+        if (theme == current) {
+            if (theme.dark) for (Window w : Window.getWindows()) recolor(w, true); // the window made after the look was set early (its own colours)
+            view(editor, theme.dark && theme.flat);
+            return true;
+        }
+        try {
+            if (light == null) { // the editor's own (Swing's Metal, Ocean)
+                light = UIManager.getLookAndFeel();
+                lightTheme = light instanceof MetalLookAndFeel ? MetalLookAndFeel.getCurrentTheme() : null;
+            }
+            if (theme.flat) {
+                File jar = source();
+                if (jar == null) {
+                    System.err.println("[editor] Theme: Knight Launcher's files are not in the game's folder, so FlatLaf cannot be loaded");
+                    return false;
+                }
+                if (loader == null) loader = new URLClassLoader(new URL[] {jar.toURI().toURL()}, DarkMode.class.getClassLoader());
+                LookAndFeel laf = (LookAndFeel) loader.loadClass(theme.dark ? "com.formdev.flatlaf.FlatDarkLaf" : "com.formdev.flatlaf.FlatLightLaf").getConstructor().newInstance();
+                uncolor(); // what the theme before changed in the windows' colours, back to the editors' own
+                unstyle();
+                UIManager.setLookAndFeel(laf);
+                UIManager.getLookAndFeelDefaults().put("ClassLoader", loader); // the look's own pieces come from the same jar
+                style(theme.dark);
+            } else {
+                uncolor();
+                unstyle();
+                if (theme.dark) {
+                    MetalLookAndFeel.setCurrentTheme(new DarkMetalTheme());
+                    UIManager.setLookAndFeel(new MetalLookAndFeel());
+                } else if (lightTheme != null) {
+                    MetalLookAndFeel.setCurrentTheme(lightTheme);
+                    UIManager.setLookAndFeel(new MetalLookAndFeel());
+                } else if (light != null && !(light instanceof MetalLookAndFeel)) {
+                    UIManager.setLookAndFeel(light);
+                } else {
+                    MetalLookAndFeel.setCurrentTheme(new javax.swing.plaf.metal.OceanTheme());
+                    UIManager.setLookAndFeel(new MetalLookAndFeel());
+                }
+            }
+        } catch (Exception | LinkageError e) {
+            System.err.println("[editor] could not switch to the theme " + theme + ": " + e);
+            return false;
+        }
+        boolean dark = theme.dark;
+        current = theme;
+        on = dark;
+        legacy = dark && !theme.flat;
+        generation++;
+        switched = true;
+        watch();
+        busy = true; // what the windows' change puts in them is changed with them
+        try {
+            for (Window w : Window.getWindows()) {
+                SwingUtilities.updateComponentTreeUI(w);
+                TitleBars.set(w, legacy);
+                mark(w);
+                recolor(w, dark);
+                w.repaint();
+            }
+        } finally {
+            busy = false;
+        }
+        view(editor, dark && theme.flat);
+        return true;
+    }
+
+    /** Before a switch from a dark theme: the windows' colours back to the editors' own (the next dark theme makes its own from them). */
+    private static void uncolor() {
+        if (!on) return;
+        for (Window w : Window.getWindows()) recolor(w, false);
+    }
+
+    // ---- the colours the editors set themselves ----
+    //
+    // The game's property editors paint their panels in light greys of their own (238, a little darker for each level of nesting, or a colour of the
+    // config's), title some borders in blue, and the mod's explanations carry colours in their HTML: none of it comes from the look. In dark mode every
+    // such light background becomes a dark one (keeping the shades of the nesting) and every dark text colour a light one; colours bright enough to read
+    // on a dark panel (the green and the red of a help text) are left as they are. Panels made later (an entry selected, a config opened) are changed as
+    // they appear, and switching dark mode off puts the editor's own colours back.
+
+    private static final String BG = "skmods.dark.bg", FG = "skmods.dark.fg", TEXT = "skmods.dark.text", SHOWN = "skmods.dark.shown",
+        HOOKED = "skmods.dark.hooked", PENDING = "skmods.dark.pending", GEN = "skmods.dark.gen";
+    private static final Map<javax.swing.border.TitledBorder, Color> titles = new java.util.WeakHashMap<>();
+    private static final Map<javax.swing.border.TitledBorder, javax.swing.border.Border> lines = new java.util.WeakHashMap<>();
+    private static boolean watching;
+
+    /** Marks the components of a window as made in the look in use. */
+    private static void mark(Component c) {
+        if (c instanceof JComponent) ((JComponent) c).putClientProperty(GEN, generation);
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) mark(k);
+        if (c instanceof javax.swing.JMenu) mark(((javax.swing.JMenu) c).getPopupMenu());
+    }
+
     /**
      * Whether a component's look is not the one in use (it was made, or last changed, in another theme). Two themes of one look (FlatLaf's light
      * and dark, Metal's two) have the same pieces: there the colours the look gave it tell, a background of the other brightness than the theme's.
      */
-    private static boolean stale(javax.swing.JComponent j) {
+    private static boolean stale(JComponent j) {
         try {
             Object ui = j.getClass().getMethod("getUI").invoke(j);
             if (ui == null) return false;
             String id = j.getUIClassID();
             Class<?> now = UIManager.getDefaults().getUIClass(id, (ClassLoader) UIManager.get("ClassLoader"));
             if (now != null && now != ui.getClass()) return true;
-            java.awt.Color bg = j.isBackgroundSet() ? j.getBackground() : null;
-            if (!(bg instanceof javax.swing.plaf.UIResource) || !id.endsWith("UI")) return false;
-            java.awt.Color want = UIManager.getColor(id.substring(0, id.length() - 2) + ".background");
-            return want != null && (lum(bg) > 128) != (lum(want) > 128);
+            if (!id.endsWith("UI")) return false;
+            String key = id.substring(0, id.length() - 2);
+            Color bg = j.isBackgroundSet() ? j.getBackground() : null, want = UIManager.getColor(key + ".background");
+            if (bg instanceof UIResource && want != null && (lum(bg) > 128) != (lum(want) > 128)) return true;
+            Color fg = j.isForegroundSet() ? j.getForeground() : null, wantFg = UIManager.getColor(key + ".foreground");
+            return fg instanceof UIResource && wantFg != null && (lum(fg) > 128) != (lum(wantFg) > 128);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
     }
 
     /**
-     * The look in use for whatever in a component has the other one. Only those are changed (a component just made, maybe still being put
-     * together by its parent's look, is left alone), and without laying them out at once (asked for, as Swing does).
+     * The look in use for whatever in a component has another one. Each component is looked at once after a switch (updating every component of a
+     * panel the editor has just built is what made the editor pause), and changed without being laid out at once (asked for, as Swing does).
      */
-    private static boolean freshen(java.awt.Component c) {
+    private static boolean freshen(Component c) {
         boolean changed = false;
-        if (c instanceof javax.swing.JComponent && stale((javax.swing.JComponent) c)) {
-            ((javax.swing.JComponent) c).updateUI();
-            changed = true;
+        if (c instanceof JComponent) {
+            JComponent j = (JComponent) c;
+            if (!Integer.valueOf(generation).equals(j.getClientProperty(GEN))) {
+                j.putClientProperty(GEN, generation);
+                if (stale(j)) {
+                    j.updateUI();
+                    changed = true;
+                }
+            }
         }
-        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) changed |= freshen(k);
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) changed |= freshen(k);
         return changed;
     }
 
-    /** Components put in a window get the look in use (when they have the other one) and, in dark mode, the dark colours. */
+    /** Components put in a window, and windows opened later (a dialog), get the look in use and the theme's colours (and title bar). */
     private static void watch() {
         if (watching) return;
         watching = true;
         java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (switched && e instanceof java.awt.event.WindowEvent && e.getID() == java.awt.event.WindowEvent.WINDOW_OPENED) {
+                Window w = ((java.awt.event.WindowEvent) e).getWindow();
+                SwingUtilities.invokeLater(() -> {
+                    if (legacy) TitleBars.set(w, true);
+                    if (!on) return;
+                    if (freshen(w)) w.validate();
+                    recolor(w, true);
+                });
+                return;
+            }
             if (!switched || !(e instanceof java.awt.event.HierarchyEvent)) return;
             java.awt.event.HierarchyEvent h = (java.awt.event.HierarchyEvent) e;
             if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent().getParent() != null) {
                 // a component put in a window off the Swing thread is one of the window being built: the look was set before it (early), and the
                 // editor's start colours the window
                 if (busy || !SwingUtilities.isEventDispatchThread()) return;
-                java.awt.Component c = h.getComponent();
+                Component c = h.getComponent();
                 busy = true;
                 try {
-                    if (freshen(c) && c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).revalidate();
+                    if (freshen(c) && c instanceof JComponent) ((JComponent) c).revalidate();
                     recolor(c, on); // dark colours, or the editor's own back (a panel darkened before a switch to a light theme)
                 } finally {
                     busy = false;
                 }
             }
-        }, java.awt.AWTEvent.HIERARCHY_EVENT_MASK);
+        }, java.awt.AWTEvent.HIERARCHY_EVENT_MASK | java.awt.AWTEvent.WINDOW_EVENT_MASK);
     }
 
     /** The dark colours for a component and everything in it, or its own colours back. */
-    public static void recolor(java.awt.Component c, boolean dark) {
+    public static void recolor(Component c, boolean dark) {
         if (c instanceof java.awt.Canvas) return; // the scene view
-        if (c instanceof javax.swing.JComponent) fix((javax.swing.JComponent) c, dark);
-        if (c instanceof java.awt.Container) for (java.awt.Component k : ((java.awt.Container) c).getComponents()) recolor(k, dark);
+        if (c instanceof JComponent) fix((JComponent) c, dark);
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) recolor(k, dark);
         if (c instanceof javax.swing.JMenu) recolor(((javax.swing.JMenu) c).getPopupMenu(), dark);
     }
 
-    private static void fix(javax.swing.JComponent j, boolean dark) {
+    private static void fix(JComponent j, boolean dark) {
         if (dark && j.getClientProperty(HOOKED) == null) {
             // the editors set their colours again (an editor updated, a label's text changed): those get the dark colours too
             j.putClientProperty(HOOKED, Boolean.TRUE);
             j.addPropertyChangeListener(ev -> {
                 String p = ev.getPropertyName();
-                if (on && ("background".equals(p) || "foreground".equals(p) || "border".equals(p) || "text".equals(p)))
-                    SwingUtilities.invokeLater(() -> {
-                        if (on) fix(j, true);
-                    });
+                if (on && ("background".equals(p) || "foreground".equals(p) || "border".equals(p) || "text".equals(p) || legacy && ("document".equals(p) || p.endsWith("con"))))
+                    if (j.getClientProperty(PENDING) == null) { // many changes in a row (an editor filling in) are one change of colours
+                        j.putClientProperty(PENDING, Boolean.TRUE);
+                        SwingUtilities.invokeLater(() -> {
+                            j.putClientProperty(PENDING, null);
+                            if (on) fix(j, true);
+                        });
+                    }
             });
         }
         // the background (not a button's: a button may show the colour it edits)
         if (!(j instanceof javax.swing.AbstractButton)) {
-            java.awt.Color bg = j.isBackgroundSet() ? j.getBackground() : null;
+            Color bg = j.isBackgroundSet() ? j.getBackground() : null;
             if (dark) {
-                if (bg != null && !(bg instanceof javax.swing.plaf.UIResource) && lum(bg) > 150) {
+                if (bg != null && !(bg instanceof UIResource) && lum(bg) > 150) {
                     j.putClientProperty(BG, bg);
                     j.setBackground(darken(bg));
                 }
-            } else if (j.getClientProperty(BG) instanceof java.awt.Color) {
-                j.setBackground((java.awt.Color) j.getClientProperty(BG));
+            } else if (j.getClientProperty(BG) instanceof Color) {
+                j.setBackground((Color) j.getClientProperty(BG));
                 j.putClientProperty(BG, null);
             }
         }
         // the text's colour
-        java.awt.Color fg = j.isForegroundSet() ? j.getForeground() : null;
+        Color fg = j.isForegroundSet() ? j.getForeground() : null;
         if (dark) {
-            if (fg != null && !(fg instanceof javax.swing.plaf.UIResource) && lum(fg) < 110) {
+            if (fg != null && !(fg instanceof UIResource) && weak(fg)) {
                 j.putClientProperty(FG, fg);
                 j.setForeground(lighten(fg));
             }
-        } else if (j.getClientProperty(FG) instanceof java.awt.Color) {
-            j.setForeground((java.awt.Color) j.getClientProperty(FG));
+        } else if (j.getClientProperty(FG) instanceof Color) {
+            j.setForeground((Color) j.getClientProperty(FG));
             j.putClientProperty(FG, null);
         }
         // titled borders (the editors title some in blue)
         borders(j.getBorder(), dark);
+        // Dark (Legacy): the icons that are dark grey or black (the editor's tool icons were drawn for a light panel), and line borders of a dark colour
+        icons(j, dark && legacy);
+        if (dark && legacy && j.getBorder() instanceof javax.swing.border.LineBorder) lineBorder(j);
+        else if (!(dark && legacy) && j.getClientProperty(LINE) instanceof javax.swing.border.Border) {
+            j.setBorder((javax.swing.border.Border) j.getClientProperty(LINE));
+            j.putClientProperty(LINE, null);
+        }
         // colours in HTML text (the mod's explanations, the selection's name)
         String text = j instanceof javax.swing.JLabel ? ((javax.swing.JLabel) j).getText()
             : j instanceof javax.swing.JEditorPane && "text/html".equals(((javax.swing.JEditorPane) j).getContentType()) ? ((javax.swing.JEditorPane) j).getText() : null;
@@ -301,9 +384,190 @@ public final class DarkMode {
                 j.putClientProperty(SHOWN, null);
             }
         }
+        // Dark (Legacy): the default colours of an HTML page in an editor pane (its text and links): the page's own are black and blue
+        if (j instanceof javax.swing.JEditorPane) page((javax.swing.JEditorPane) j, dark && legacy);
     }
 
-    private static void setText(javax.swing.JComponent j, String text) {
+    // ---- icons (Dark (Legacy)) ----
+    //
+    // The editor's tool icons are pictures drawn for a light panel: some are black (the small buttons of the property editors) or a dark grey, partly
+    // transparent (Region, Re-Layer, Markers, Sound, Camera), and they vanish on a dark one. In Dark (Legacy) the dark grey and black pixels of such a
+    // picture are made light (its coloured pixels, and the light ones, stay as they are); the picture's own icon comes back with another theme.
+
+    private static final String[] ICON_PROPS = {"icon", "selectedIcon", "rolloverIcon", "rolloverSelectedIcon", "pressedIcon", "disabledIcon", "disabledSelectedIcon"};
+    private static final Map<java.awt.Image, java.awt.Image> lifted = new java.util.WeakHashMap<>();
+
+    /** An icon already made light: it is not changed again. */
+    private static final class LightIcon extends javax.swing.ImageIcon {
+        final javax.swing.Icon source;
+
+        LightIcon(java.awt.Image image, javax.swing.Icon source) {
+            super(image, source instanceof javax.swing.ImageIcon ? ((javax.swing.ImageIcon) source).getDescription() : null);
+            this.source = source;
+        }
+    }
+
+    private static void icons(JComponent j, boolean dark) {
+        if (j instanceof javax.swing.AbstractButton) {
+            javax.swing.AbstractButton b = (javax.swing.AbstractButton) j;
+            if (b.getIcon() == null && b.getSelectedIcon() == null) return; // no picture (the most): nothing to do
+        } else if (j instanceof javax.swing.JLabel) {
+            if (((javax.swing.JLabel) j).getIcon() == null) return;
+        } else {
+            return;
+        }
+        for (String p : ICON_PROPS) {
+            javax.swing.Icon now;
+            try {
+                now = (javax.swing.Icon) j.getClass().getMethod("get" + Character.toUpperCase(p.charAt(0)) + p.substring(1)).invoke(j);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                continue; // a label has only some of them
+            }
+            if (now == null || now instanceof UIResource) continue;
+            if (dark && !(now instanceof LightIcon) && now instanceof javax.swing.ImageIcon) {
+                java.awt.Image img = lift(((javax.swing.ImageIcon) now).getImage());
+                if (img != null) setIcon(j, p, new LightIcon(img, now));
+            } else if (!dark && now instanceof LightIcon) {
+                setIcon(j, p, ((LightIcon) now).source);
+            }
+        }
+        if (j instanceof javax.swing.AbstractButton) disabled((javax.swing.AbstractButton) j, dark);
+    }
+
+    /** The picture of a disabled button in Dark (Legacy): the icon, faded and half grey, so that a tool that cannot be used is clearly not like one that can. */
+    private static final class DimIcon extends javax.swing.ImageIcon {
+        DimIcon(java.awt.Image image) {
+            super(image);
+        }
+    }
+
+    private static void disabled(javax.swing.AbstractButton b, boolean dark) {
+        javax.swing.Icon dis = b.getDisabledIcon();
+        if (!dark) {
+            if (dis instanceof DimIcon) b.setDisabledIcon(null);
+            return;
+        }
+        javax.swing.Icon cur = b.getIcon();
+        if (!(cur instanceof javax.swing.ImageIcon) || dis instanceof DimIcon || (dis != null && !(dis instanceof UIResource))) return;
+        java.awt.Image src = ((javax.swing.ImageIcon) cur).getImage();
+        int w = src.getWidth(null), h = src.getHeight(null);
+        if (w <= 0 || h <= 0 || w > 512 || h > 512) return;
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int p = img.getRGB(x, y);
+                int a = (int) ((p >>> 24) * 0.34f);
+                int r = (p >> 16) & 255, gr = (p >> 8) & 255, bl = p & 255;
+                int m = (r + gr + bl) / 3;
+                r = (r + m) / 2;
+                gr = (gr + m) / 2;
+                bl = (bl + m) / 2;
+                img.setRGB(x, y, (a << 24) | (r << 16) | (gr << 8) | bl);
+            }
+        }
+        b.setDisabledIcon(new DimIcon(img));
+    }
+
+    private static void setIcon(JComponent j, String prop, javax.swing.Icon icon) {
+        try {
+            j.getClass().getMethod("set" + Character.toUpperCase(prop.charAt(0)) + prop.substring(1), javax.swing.Icon.class).invoke(j, icon);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // the icon stays
+        }
+    }
+
+    /** The picture with its dark grey and black pixels light (alpha kept); null when it has none (nothing to change) or cannot be read. */
+    private static java.awt.Image lift(java.awt.Image src) {
+        if (src == null) return null;
+        synchronized (lifted) {
+            if (lifted.containsKey(src)) return lifted.get(src);
+        }
+        java.awt.Image out = null;
+        int w = src.getWidth(null), h = src.getHeight(null);
+        if (w > 0 && h > 0 && w <= 512 && h <= 512) {
+            java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D g = b.createGraphics();
+            g.drawImage(src, 0, 0, null);
+            g.dispose();
+            // a picture that is mostly light grey already (the Tiles tool) is left as it is; one with colours as well as dark greys (an arrow over a grid)
+            // gets a softer light for its greys, so that they do not outshine the light details it has
+            int opaque = 0, lightPx = 0, coloured = 0;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int p = b.getRGB(x, y);
+                    if ((p >>> 24) < 32) continue;
+                    int r = (p >> 16) & 255, gr = (p >> 8) & 255, bl = p & 255;
+                    opaque++;
+                    if (Math.max(r, Math.max(gr, bl)) - Math.min(r, Math.min(gr, bl)) > 40) coloured++;
+                    else if (lum(new Color(r, gr, bl)) >= 135) lightPx++;
+                }
+            }
+            boolean any = false;
+            if (lightPx * 4 < opaque) {
+                float k = coloured * 5 > opaque ? 0.68f : 1f;
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int p = b.getRGB(x, y);
+                        int a = p >>> 24;
+                        if (a == 0) continue;
+                        int r = (p >> 16) & 255, gr = (p >> 8) & 255, bl = p & 255;
+                        int max = Math.max(r, Math.max(gr, bl)), min = Math.min(r, Math.min(gr, bl));
+                        int l = (int) (0.299 * r + 0.587 * gr + 0.114 * bl);
+                        if (max - min <= 40 && l < 135) {
+                            int n = Math.round((255 - l) * k); // dark grey -> light grey, black -> white
+                            b.setRGB(x, y, (a << 24) | (n << 16) | (n << 8) | n);
+                            any = true;
+                        }
+                    }
+                }
+            }
+            if (any) out = b;
+        }
+        synchronized (lifted) {
+            lifted.put(src, out);
+        }
+        return out;
+    }
+
+    private static final String PAGE = "skmods.dark.page", LINE = "skmods.dark.line";
+
+    /** The text and link colours of an HTML page in an editor pane: the component's own (white), and a light blue for links. */
+    private static void page(javax.swing.JEditorPane ep, boolean dark) {
+        if (!(ep.getDocument() instanceof javax.swing.text.html.HTMLDocument)) return;
+        javax.swing.text.html.HTMLDocument doc = (javax.swing.text.html.HTMLDocument) ep.getDocument();
+        Object was = ep.getClientProperty(PAGE);
+        if (dark ? was == doc : was == null) return; // done for this page already
+        javax.swing.text.html.StyleSheet ss = doc.getStyleSheet();
+        Color fg = ep.getForeground();
+        if (dark) {
+            ss.addRule("body { color: " + css(fg) + "; }");
+            ss.addRule("a { color: #8ab4f8; }");
+            ep.putClientProperty(PAGE, doc);
+        } else {
+            ss.addRule("body { color: " + css(fg) + "; }");
+            ss.addRule("a { color: #0000ff; }");
+            ep.putClientProperty(PAGE, null);
+        }
+    }
+
+    private static String css(Color c) {
+        return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    /** A line border in a dark colour of its own gets the lightened colour (the border is replaced by one like it); put back with another theme. */
+    private static void lineBorder(JComponent j) {
+        javax.swing.border.LineBorder b = (javax.swing.border.LineBorder) j.getBorder();
+        Color c = b.getLineColor();
+        if (c != null && !(c instanceof UIResource) && lum(c) < 90) {
+            j.putClientProperty(LINE, b);
+            j.setBorder(new javax.swing.border.LineBorder(lighten(c), b.getThickness(), b.getRoundedCorners()));
+        }
+    }
+
+    private static void setText(JComponent j, String text) {
         if (j instanceof javax.swing.JLabel) ((javax.swing.JLabel) j).setText(text);
         else ((javax.swing.JEditorPane) j).setText(text);
     }
@@ -314,49 +578,149 @@ public final class DarkMode {
             borders(((javax.swing.border.CompoundBorder) b).getInsideBorder(), dark);
         } else if (b instanceof javax.swing.border.TitledBorder) {
             javax.swing.border.TitledBorder t = (javax.swing.border.TitledBorder) b;
-            java.awt.Color c = t.getTitleColor();
+            Color c = t.getTitleColor();
             if (dark) {
-                if (c != null && !(c instanceof javax.swing.plaf.UIResource) && lum(c) < 110) {
+                // Dark (Legacy): also the look's own title colour (a border made before the switch keeps the one it was given)
+                if (c != null && (legacy || !(c instanceof UIResource)) && weak(c) && !titles.containsKey(t)) {
                     titles.put(t, c);
                     t.setTitleColor(lighten(c));
                 }
             } else if (titles.containsKey(t)) {
                 t.setTitleColor(titles.remove(t));
             }
-            borders(t.getBorder(), dark);
+            javax.swing.border.Border in = t.getBorder();
+            if (in instanceof javax.swing.border.LineBorder) {
+                javax.swing.border.LineBorder lb = (javax.swing.border.LineBorder) in;
+                Color lc = lb.getLineColor();
+                if (dark && legacy) {
+                    if (lc != null && !(lc instanceof UIResource) && lum(lc) < 90) {
+                        lines.put(t, in);
+                        t.setBorder(new javax.swing.border.LineBorder(lighten(lc), lb.getThickness(), lb.getRoundedCorners()));
+                    }
+                } else if (lines.containsKey(t)) {
+                    t.setBorder(lines.remove(t));
+                }
+            } else {
+                borders(in, dark);
+            }
         }
     }
 
-    /** The colours of an HTML text that are too dark to read on a dark panel, lightened. */
+    /** The colours the HTML names: a few of the usual names, as the HTML of the editors may use them. */
+    private static final Map<String, Integer> NAMES = new HashMap<>();
+
+    static {
+        NAMES.put("black", 0x000000);
+        NAMES.put("navy", 0x000080);
+        NAMES.put("blue", 0x0000ff);
+        NAMES.put("darkblue", 0x00008b);
+        NAMES.put("maroon", 0x800000);
+        NAMES.put("darkred", 0x8b0000);
+        NAMES.put("red", 0xff0000);
+        NAMES.put("green", 0x008000);
+        NAMES.put("darkgreen", 0x006400);
+        NAMES.put("purple", 0x800080);
+        NAMES.put("teal", 0x008080);
+        NAMES.put("olive", 0x808000);
+        NAMES.put("brown", 0xa52a2a);
+        NAMES.put("gray", 0x808080);
+        NAMES.put("grey", 0x808080);
+        NAMES.put("darkgray", 0xa9a9a9);
+        NAMES.put("dimgray", 0x696969);
+    }
+
+    private static final Pattern HTML_COLOR = Pattern.compile("(?<![-\\w])(color\\s*[=:]\\s*[\"']?)(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}\\b|[a-zA-Z]+)");
+    private static final Pattern HEX = Pattern.compile("#([0-9a-fA-F]{6})\\b");
+
+    /**
+     * The colours of an HTML text that are too dark to read on a dark panel, lightened: the others (the green and the red of a help text) stay what
+     * they are. A text without a colour of its own takes the component's.
+     */
     static String lightHtml(String html) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("#([0-9a-fA-F]{6})\\b").matcher(html);
         StringBuilder out = new StringBuilder();
+        if (!legacy) { // Dark (FlatLaf): every dark colour written as #rrggbb
+            Matcher m = HEX.matcher(html);
+            while (m.find()) {
+                Color c = new Color(Integer.parseInt(m.group(1), 16));
+                Color n = lum(c) < 110 ? lighten(c) : c;
+                m.appendReplacement(out, String.format("#%02x%02x%02x", n.getRed(), n.getGreen(), n.getBlue()));
+            }
+            m.appendTail(out);
+            return out.toString();
+        }
+        Matcher m = HTML_COLOR.matcher(html);
         while (m.find()) {
-            java.awt.Color c = new java.awt.Color(Integer.parseInt(m.group(1), 16));
-            java.awt.Color n = lum(c) < 110 ? lighten(c) : c;
-            m.appendReplacement(out, String.format("#%02x%02x%02x", n.getRed(), n.getGreen(), n.getBlue()));
+            String v = m.group(2);
+            Integer rgb;
+            if (v.startsWith("#")) {
+                String h = v.substring(1);
+                if (h.length() == 3) h = "" + h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+                rgb = Integer.parseInt(h, 16);
+            } else {
+                rgb = NAMES.get(v.toLowerCase(java.util.Locale.ROOT));
+            }
+            String rep = m.group(0);
+            if (rgb != null) {
+                Color c = new Color(rgb);
+                if (weak(c)) {
+                    Color n = lighten(c);
+                    rep = m.group(1) + String.format("#%02x%02x%02x", n.getRed(), n.getGreen(), n.getBlue());
+                }
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(rep));
         }
         m.appendTail(out);
         return out.toString();
     }
 
-    static int lum(java.awt.Color c) {
+    /**
+     * A text colour too dark to read on a dark panel. Dark (Legacy): a dark colour, or a grey (the editors use mid greys for some titles and notes) up
+     * to a fairly light one; Dark (FlatLaf): a dark colour.
+     */
+    static boolean weak(Color c) {
+        int l = lum(c);
+        if (!legacy) return l < 110;
+        if (l < 90) return true;
+        float[] hsb = Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null);
+        return hsb[1] < 0.2f && l < 150;
+    }
+
+    static int lum(Color c) {
         return (int) (0.299 * c.getRed() + 0.587 * c.getGreen() + 0.114 * c.getBlue());
     }
 
-    /** A light panel colour as a dark one: 238 (the editors' panel grey) becomes 60, the look's own; darker shades become a little lighter. */
-    static java.awt.Color darken(java.awt.Color c) {
+    /**
+     * A light panel colour as a dark one. Dark (Legacy): of the same hue, white becoming 43 and the editors' panel grey (238) about 56, the shades
+     * between keeping their order; Dark (FlatLaf): 238 becomes 60, the look's own, darker shades a little lighter.
+     */
+    static Color darken(Color c) {
         int l = Math.max(1, lum(c));
-        float k = Math.max(35, Math.min(110, 298 - l)) / (float) l;
-        return new java.awt.Color(Math.min(255, Math.round(c.getRed() * k)), Math.min(255, Math.round(c.getGreen() * k)),
-            Math.min(255, Math.round(c.getBlue() * k)), c.getAlpha());
+        float k = legacy ? Math.max(34f, 224f - 0.71f * l) / l : Math.max(35, Math.min(110, 298 - l)) / (float) l;
+        return new Color(Math.min(255, Math.round(c.getRed() * k)), Math.min(255, Math.round(c.getGreen() * k)), Math.min(255, Math.round(c.getBlue() * k)),
+            c.getAlpha());
     }
 
-    /** A dark text colour as a light one of the same hue (blue becomes a light blue). */
-    static java.awt.Color lighten(java.awt.Color c) {
-        return new java.awt.Color(c.getRed() + (255 - c.getRed()) * 55 / 100, c.getGreen() + (255 - c.getGreen()) * 55 / 100,
-            c.getBlue() + (255 - c.getBlue()) * 55 / 100, c.getAlpha());
+    /**
+     * A dark text colour as a light one of the same hue. Dark (Legacy): red stays red, green stays green, brighter, and paler where a pure colour
+     * would still be dark; a mid grey becomes a softer light grey. Dark (FlatLaf): halfway to white (blue becomes a light blue).
+     */
+    static Color lighten(Color c) {
+        if (!legacy) {
+            return new Color(c.getRed() + (255 - c.getRed()) * 55 / 100, c.getGreen() + (255 - c.getGreen()) * 55 / 100,
+                c.getBlue() + (255 - c.getBlue()) * 55 / 100, c.getAlpha());
+        }
+        float[] hsb = Color.RGBtoHSB(c.getRed(), c.getGreen(), c.getBlue(), null);
+        float s = hsb[1] > 0.12f ? Math.min(0.9f, hsb[1]) : hsb[1];
+        float b = hsb[1] <= 0.12f && lum(c) >= 60 ? 0.82f : 0.96f; // a mid grey stays a softer grey, black and dark colours become fully light
+        Color n = Color.getHSBColor(hsb[0], s, b);
+        while (lum(n) < 150 && s > 0.12f) {
+            s -= 0.05f;
+            n = Color.getHSBColor(hsb[0], s, b);
+        }
+        return new Color(n.getRed(), n.getGreen(), n.getBlue(), c.getAlpha());
     }
+
+    // ---- FlatLaf's stylesheet ----
 
     /** The stylesheet's settings go: the look's own come back. */
     private static void unstyle() {
@@ -378,15 +742,16 @@ public final class DarkMode {
         }
         // the look lights the whole group of buttons a hovered one is in: in the editor's tool bar that is every tool, so the bar lit up at
         // each hover. Only the hovered button lights up now (its own hover colour)
-        UIManager.put("ToolBar.hoverButtonGroupBackground", new javax.swing.plaf.ColorUIResource(new java.awt.Color(0, 0, 0, 0)));
+        UIManager.put("ToolBar.hoverButtonGroupBackground", new javax.swing.plaf.ColorUIResource(new Color(0, 0, 0, 0)));
         for (Map.Entry<Object, Object> en : UIManager.getDefaults().entrySet()) {
             Object old = was.get(en.getKey());
             if (!java.util.Objects.equals(old, en.getValue())) before.put(en.getKey(), old);
         }
         // the stylesheet is made for the dark theme: with the light one, its fonts and sizes are kept and its colours go
-        if (!dark) for (Object k : new java.util.ArrayList<>(before.keySet())) if (UIManager.get(k) instanceof java.awt.Color && !"ToolBar.hoverButtonGroupBackground".equals(k)) UIManager.put(k, null);
+        if (!dark) for (Object k : new java.util.ArrayList<>(before.keySet())) if (UIManager.get(k) instanceof Color && !"ToolBar.hoverButtonGroupBackground".equals(k)) UIManager.put(k, null);
     }
 
+    /** The view's grid and background: dark for Dark (FlatLaf) (Knight Launcher's editors have them so); the user's own for the other themes. */
     private static void view(Object editor, boolean dark) {
         if (editor instanceof ControlledEditor) ((ControlledEditor) editor).darkView(dark);
     }
