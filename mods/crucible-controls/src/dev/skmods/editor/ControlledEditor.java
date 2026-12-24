@@ -158,12 +158,13 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     protected void didInit() {
         super.didInit();
         _newKeys = Controls.isModern();
-        com.threerings.util.EditorMessages.install(_msgmgr); // the names of the mod's preferences (Dark Mode)
+        com.threerings.util.EditorMessages.install(_msgmgr); // the names of the mod's preferences (Theme)
         PathCopier.install(); // the "Path" buttons of the config editors
         syncCamera();
         SwingUtilities.invokeLater(this::syncMenus);
         SwingUtilities.invokeLater(this::addLayerControls);
-        if (DarkMode.wanted()) SwingUtilities.invokeLater(() -> DarkMode.apply(this, true));
+        final Theme theme = DarkMode.wantedTheme();
+        if (theme != Theme.LIGHT_LEGACY) SwingUtilities.invokeLater(() -> DarkMode.apply(this, theme));
     }
 
     // ---- layers: Ignore layers, the layer the brushes leave alone, the layer shown above the view ----

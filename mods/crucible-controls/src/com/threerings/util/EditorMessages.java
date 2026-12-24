@@ -9,7 +9,11 @@ public final class EditorMessages extends java.util.ListResourceBundle {
     @Override
     protected Object[][] getContents() {
         return new Object[][] {
-            {"m.dark_mode", "Dark Mode"},
+            {"m.theme", "Theme"},
+            {"m.light_legacy", "Light (Legacy)"},
+            {"m.dark_legacy", "Dark (Legacy)"},
+            {"m.light_flatlaf", "Light (FlatLaf)"},
+            {"m.dark_flatlaf", "Dark (FlatLaf)"},
         };
     }
 

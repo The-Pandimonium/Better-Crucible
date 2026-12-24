@@ -11,16 +11,18 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /**
- * Edit > Preferences, "Dark Mode": the editor in the dark look of Knight Launcher's other editors (its SpiralView module: FlatLaf's dark theme, its
- * stylesheet with the Figtree font and its focus colours, and a darker grid and background in the view). Nothing of it is in the mod: it is loaded
- * from Knight Launcher's own files in the game's folder (the SpiralView module, else the launcher, which has the theme but not the stylesheet).
- * Switched off, the editor's own look comes back; remembered.
+ * Edit > Preferences, "Theme" (see {@link Theme}): Swing's own look (Metal) in light or dark colours, or FlatLaf's light or dark theme as Knight
+ * Launcher's other editors have it (its SpiralView module: FlatLaf, its stylesheet with the Figtree font and its focus colours). FlatLaf is not in
+ * the mod: it is loaded from Knight Launcher's own files in the game's folder (the SpiralView module, else the launcher, which has the themes but not
+ * the stylesheet). The dark themes also darken the editors' own colours and the view's grid and background. Remembered.
  */
 public final class DarkMode {
     private DarkMode() {
     }
 
-    private static final String KEY = "darkMode";
+    private static final String KEY = "darkMode", THEME = "theme";
+    /** The theme in use (the editor starts in Swing's own light look). */
+    private static Theme current = Theme.LIGHT_LEGACY;
     private static ClassLoader loader;
     private static boolean styled;
     private static LookAndFeel light;
@@ -28,13 +30,27 @@ public final class DarkMode {
     private static final Map<Object, Object> before = new HashMap<>();
     private static boolean on;
 
-    /** Whether dark mode was chosen: on for a new install (no setting yet), until it is switched off. */
-    public static boolean wanted() {
+    /** The theme chosen: Dark (FlatLaf) for a new install; a setting from before the themes (Dark Mode on or off) is that theme. */
+    public static Theme wantedTheme() {
         try {
-            return ModConfig.settings().getBoolean(KEY, true);
+            String t = ModConfig.settings().get(THEME, null);
+            if (t != null) {
+                for (Theme x : Theme.values()) if (x.name().equals(t)) return x;
+            }
+            return ModConfig.settings().getBoolean(KEY, true) ? Theme.DARK_FLATLAF : Theme.LIGHT_LEGACY;
         } catch (RuntimeException e) {
-            return false;
+            return Theme.LIGHT_LEGACY;
         }
+    }
+
+    /** Whether a dark theme was chosen. */
+    public static boolean wanted() {
+        return wantedTheme().dark;
+    }
+
+    /** The theme in use now. */
+    public static Theme current() {
+        return current;
     }
 
     /** Whether it is on now. */
@@ -60,14 +76,16 @@ public final class DarkMode {
     }
 
     /** Chosen in the preferences: remembered and applied. The editor is the one whose view gets the colours (may be null). */
-    public static void set(Object editor, boolean dark) {
+    public static void set(Object editor, Theme theme) {
+        if (theme == null) return;
         try {
-            ModConfig.settings().putBoolean(KEY, dark);
+            ModConfig.settings().put(THEME, theme.name());
+            ModConfig.settings().putBoolean(KEY, theme.dark);
         } catch (RuntimeException e) {
-            System.err.println("[editor] could not save the Dark Mode setting: " + e);
+            System.err.println("[editor] could not save the Theme setting: " + e);
         }
-        if (SwingUtilities.isEventDispatchThread()) apply(editor, dark);
-        else SwingUtilities.invokeLater(() -> apply(editor, dark));
+        if (SwingUtilities.isEventDispatchThread()) apply(editor, theme);
+        else SwingUtilities.invokeLater(() -> apply(editor, theme));
     }
 
     /**
@@ -75,40 +93,53 @@ public final class DarkMode {
      * nothing of the window is made in the light look first (it was white at the start, before Dark Mode was applied). Returns its argument.
      */
     public static <T> T early(T arg) {
-        if (wanted()) apply(null, true);
+        Theme t = wantedTheme();
+        if (t != Theme.LIGHT_LEGACY) apply(null, t);
         return arg;
     }
 
-    /** On the Swing thread: the dark look, or the editor's own, for every window; false when it could not be loaded. */
+    /** Dark Mode on or off, as before the themes: Dark (FlatLaf), or Light (Legacy). */
     public static boolean apply(Object editor, boolean dark) {
-        if (dark == on) {
-            if (dark) for (Window w : Window.getWindows()) recolor(w, true); // the window made after the look was set early (its own colours)
-            view(editor, dark);
+        return apply(editor, dark ? Theme.DARK_FLATLAF : Theme.LIGHT_LEGACY);
+    }
+
+    /** On the Swing thread: a theme for every window; false when it could not be loaded (FlatLaf without Knight Launcher's files). */
+    public static boolean apply(Object editor, Theme theme) {
+        if (theme == current) {
+            if (theme.dark) for (Window w : Window.getWindows()) recolor(w, true); // the window made after the look was set early (its own colours)
+            view(editor, theme.dark);
             return true;
         }
         try {
-            if (dark) {
+            if (light == null) light = UIManager.getLookAndFeel(); // the editor's own (Swing's Metal)
+            if (theme.flat) {
                 File jar = source();
                 if (jar == null) {
-                    System.err.println("[editor] Dark Mode: Knight Launcher's files are not in the game's folder");
+                    System.err.println("[editor] Theme: Knight Launcher's files are not in the game's folder, so FlatLaf cannot be loaded");
                     return false;
                 }
                 if (loader == null) loader = new URLClassLoader(new URL[] {jar.toURI().toURL()}, DarkMode.class.getClassLoader());
-                if (light == null) light = UIManager.getLookAndFeel();
-                LookAndFeel laf = (LookAndFeel) loader.loadClass("com.formdev.flatlaf.FlatDarkLaf").getConstructor().newInstance();
+                unstyle();
+                LookAndFeel laf = (LookAndFeel) loader.loadClass(theme.dark ? "com.formdev.flatlaf.FlatDarkLaf" : "com.formdev.flatlaf.FlatLightLaf").getConstructor().newInstance();
                 UIManager.setLookAndFeel(laf);
                 UIManager.getLookAndFeelDefaults().put("ClassLoader", loader); // the look's own pieces come from the same jar
-                style();
+                style(theme.dark);
             } else {
-                for (Object k : before.keySet()) UIManager.put(k, null); // the stylesheet's settings go: the look's own come back
-                before.clear();
-                styled = false;
-                UIManager.setLookAndFeel(light != null ? light : new javax.swing.plaf.metal.MetalLookAndFeel());
+                unstyle();
+                if (!theme.dark && light != null && !(light instanceof javax.swing.plaf.metal.MetalLookAndFeel)) {
+                    UIManager.setLookAndFeel(light);
+                } else {
+                    // Swing's Metal: its own Ocean colours, or the same look in dark ones
+                    javax.swing.plaf.metal.MetalLookAndFeel.setCurrentTheme(theme.dark ? new DarkMetalTheme() : new javax.swing.plaf.metal.OceanTheme());
+                    UIManager.setLookAndFeel(new javax.swing.plaf.metal.MetalLookAndFeel());
+                }
             }
         } catch (Exception | LinkageError e) {
-            System.err.println("[editor] could not switch Dark Mode " + (dark ? "on" : "off") + ": " + e);
+            System.err.println("[editor] could not switch to the theme " + theme + ": " + e);
             return false;
         }
+        boolean dark = theme.dark;
+        current = theme;
         on = dark;
         switched = true;
         watch();
@@ -148,13 +179,21 @@ public final class DarkMode {
     private static boolean switched;
     private static boolean busy;
 
-    /** Whether a component's look is not the one in use (it was made, or last changed, in the other one). */
+    /**
+     * Whether a component's look is not the one in use (it was made, or last changed, in another theme). Two themes of one look (FlatLaf's light
+     * and dark, Metal's two) have the same pieces: there the colours the look gave it tell, a background of the other brightness than the theme's.
+     */
     private static boolean stale(javax.swing.JComponent j) {
         try {
             Object ui = j.getClass().getMethod("getUI").invoke(j);
             if (ui == null) return false;
-            Class<?> now = UIManager.getDefaults().getUIClass(j.getUIClassID(), (ClassLoader) UIManager.get("ClassLoader"));
-            return now != null && now != ui.getClass();
+            String id = j.getUIClassID();
+            Class<?> now = UIManager.getDefaults().getUIClass(id, (ClassLoader) UIManager.get("ClassLoader"));
+            if (now != null && now != ui.getClass()) return true;
+            java.awt.Color bg = j.isBackgroundSet() ? j.getBackground() : null;
+            if (!(bg instanceof javax.swing.plaf.UIResource) || !id.endsWith("UI")) return false;
+            java.awt.Color want = UIManager.getColor(id.substring(0, id.length() - 2) + ".background");
+            return want != null && (lum(bg) > 128) != (lum(want) > 128);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
@@ -189,7 +228,7 @@ public final class DarkMode {
                 busy = true;
                 try {
                     if (freshen(c) && c instanceof javax.swing.JComponent) ((javax.swing.JComponent) c).revalidate();
-                    if (on) recolor(c, true);
+                    recolor(c, on); // dark colours, or the editor's own back (a panel darkened before a switch to a light theme)
                 } finally {
                     busy = false;
                 }
@@ -319,8 +358,15 @@ public final class DarkMode {
             c.getBlue() + (255 - c.getBlue()) * 55 / 100, c.getAlpha());
     }
 
+    /** The stylesheet's settings go: the look's own come back. */
+    private static void unstyle() {
+        for (Object k : before.keySet()) UIManager.put(k, null);
+        before.clear();
+        styled = false;
+    }
+
     /** The SpiralView stylesheet (fonts, focus colours), when the module is there; what it changes is noted so that it can be put back. */
-    private static void style() {
+    private static void style(boolean dark) {
         if (styled) return;
         styled = true;
         Map<Object, Object> was = new HashMap<>();
@@ -337,6 +383,8 @@ public final class DarkMode {
             Object old = was.get(en.getKey());
             if (!java.util.Objects.equals(old, en.getValue())) before.put(en.getKey(), old);
         }
+        // the stylesheet is made for the dark theme: with the light one, its fonts and sizes are kept and its colours go
+        if (!dark) for (Object k : new java.util.ArrayList<>(before.keySet())) if (UIManager.get(k) instanceof java.awt.Color && !"ToolBar.hoverButtonGroupBackground".equals(k)) UIManager.put(k, null);
     }
 
     private static void view(Object editor, boolean dark) {

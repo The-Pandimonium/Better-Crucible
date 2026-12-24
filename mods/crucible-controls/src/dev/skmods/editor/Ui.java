@@ -951,17 +951,29 @@ final class Ui {
             super(align, hgap, vgap);
         }
 
+        private static final String ASKED = "skmods.wrap.asked";
+
         @Override
         public Dimension preferredLayoutSize(java.awt.Container target) {
             return size(target, true);
         }
 
-        /** Laid out at its real width: when that gives another height than it asked for, it asks again (once the width is known). */
+        /**
+         * Laid out at its real width: when that gives another height than it has, or the panel it is in has less room than it needs now (the
+         * panels around it were sized before its width was known: one row, when the buttons need two), it asks again, and they make room.
+         */
         @Override
         public void layoutContainer(java.awt.Container target) {
             super.layoutContainer(target);
-            if (target.getWidth() > 0 && size(target, true).height != target.getHeight() && target instanceof JComponent)
-                javax.swing.SwingUtilities.invokeLater(() -> ((JComponent) target).revalidate());
+            if (target.getWidth() <= 0 || !(target instanceof JComponent)) return;
+            JComponent j = (JComponent) target;
+            int h = size(target, true).height;
+            java.awt.Container up = target.getParent();
+            boolean cramped = up != null && up.getHeight() > 0 && up.getHeight() < up.getPreferredSize().height;
+            if ((h != target.getHeight() || cramped) && !Integer.valueOf(h).equals(j.getClientProperty(ASKED))) {
+                j.putClientProperty(ASKED, h); // asked once for this height (no asking again and again)
+                javax.swing.SwingUtilities.invokeLater(j::revalidate);
+            }
         }
 
         @Override
