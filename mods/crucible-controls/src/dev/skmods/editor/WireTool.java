@@ -195,11 +195,9 @@ public final class WireTool extends EditorTool {
         return n;
     }
 
-    /** How many kinds of rule Add Rule offers (the same list for a handling marker and for each send; for the checks). */
+    /** How many kinds of rule Add Rule offers for a handling marker (for the checks). */
     int kindsOffered() {
-        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
-        ruleKinds(m::add, host.scene(), _editor.getConfigManager(), h -> { });
-        return m.getComponentCount();
+        return kindNames(null, null).size();
     }
 
     /** Shows the wiring of a thing, as a click on it does. */
@@ -212,18 +210,31 @@ public final class WireTool extends EditorTool {
     /** The scene changed under us (an edit, an undo): the lists show what is there now. */
     @Override
     public void entryUpdated(TudeySceneModel.Entry oldEntry, TudeySceneModel.Entry newEntry) {
-        if (sourceKey != null) SwingUtilities.invokeLater(this::rebuild);
+        if (sourceKey != null) rebuildSoon();
     }
 
     @Override
     public void entryAdded(TudeySceneModel.Entry entry) {
-        if (sourceKey != null) SwingUtilities.invokeLater(this::rebuild);
+        if (sourceKey != null) rebuildSoon();
     }
 
     @Override
     public void entryRemoved(TudeySceneModel.Entry entry) {
         if (sourceKey != null && sourceKey.equals(entry.getKey())) sourceKey = null;
-        SwingUtilities.invokeLater(this::rebuild);
+        rebuildSoon();
+    }
+
+    /** a rebuild is waiting to run */
+    private boolean rebuildQueued;
+
+    /** One rebuild after the changes that come together (a paste, a build preview laid or cleared: thousands of entries), not one for each. */
+    private void rebuildSoon() {
+        if (rebuildQueued) return;
+        rebuildQueued = true;
+        SwingUtilities.invokeLater(() -> {
+            rebuildQueued = false;
+            rebuild();
+        });
     }
 
     void compositeHighlight() {
@@ -776,40 +787,66 @@ public final class WireTool extends EditorTool {
             HandlerConfig[] next = java.util.Arrays.copyOf(all, all.length + 1);
             next[all.length] = h;
             editRule(src, scene, cfg, next, all.length, true);
-        });
+        }, null, src);
         m.show(under, 0, under.getHeight());
     }
 
-    /** Adds an item for each kind of rule the level's type allows; picking one makes the rule (with an empty action) and hands it on. */
-    private void ruleKinds(java.util.function.Consumer<javax.swing.JMenuItem> menu, TudeySceneModel scene, ConfigManager cfg, java.util.function.Consumer<HandlerConfig> chosen) {
-        ruleKinds(menu, scene, cfg, chosen, null);
+    /** What a kind of rule waits for: something any thing can wait for, something entering or leaving its shape, its being hit, a trap's state. */
+    enum RuleFor { ANY, SHAPE, ACTOR, TRAP }
+
+    private static final Object[][] KINDS = {
+        {"When it receives a signal...", HandlerConfig.Signal.class, Ui.Glyph.SIGNAL, RuleFor.ANY},
+        {"When the level starts", HandlerConfig.Startup.class, Ui.Glyph.PLAY, RuleFor.ANY},
+        {"Every few seconds", HandlerConfig.Timer.class, Ui.Glyph.TIMER, RuleFor.ANY},
+        {"When something enters it", HandlerConfig.IntersectionStart.class, Ui.Glyph.IN, RuleFor.SHAPE},
+        {"When something leaves it", HandlerConfig.IntersectionStop.class, Ui.Glyph.OUT, RuleFor.SHAPE},
+        {"While something touches it", HandlerConfig.Intersection.class, Ui.Glyph.AREA, RuleFor.SHAPE},
+        {"The first time something enters it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection.class, Ui.Glyph.FLAG, RuleFor.SHAPE},
+        {"When something stays in it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.IdleIntersection.class, Ui.Glyph.STOP, RuleFor.SHAPE},
+        {"When a variable changes", HandlerConfig.VariableChanged.class, Ui.Glyph.VARIABLE, RuleFor.ANY},
+        {"When it is hit", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.Damage.class, Ui.Glyph.SWORD, RuleFor.ACTOR},
+        {"When its health changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.HealthChanged.class, Ui.Glyph.HEART, RuleFor.ACTOR},
+        {"When a trap changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.TrapState.class, Ui.Glyph.WARNING, RuleFor.TRAP},
+        {"When a signal starts", HandlerConfig.SignalStart.class, Ui.Glyph.SIGNAL, RuleFor.ANY},
+        {"When a signal stops", HandlerConfig.SignalStop.class, Ui.Glyph.SIGNAL, RuleFor.ANY},
+    };
+
+    /**
+     * Whether a kind of rule makes sense for a thing. Anything can wait for a signal, the start, a timer or a variable. Something entering, leaving or
+     * touching it needs a shape: an area's own outline, a thing's footprint, a marker's spot (a rule kept in a marker for a thing watches the thing's
+     * outline, not the marker's). Being hit and health need an actor that holds the rule itself (a marker cannot be hit, nor an area), and a trap's
+     * state a trap that holds it.
+     */
+    static boolean makesSense(RuleFor what, TudeySceneModel.Entry thing, ConfigManager cfg) {
+        if (what == RuleFor.ANY || what == RuleFor.SHAPE) return true;
+        if (thing == null) return false;
+        boolean holds = WireModel.logicOf(thing, cfg) != null && !WireModel.isMarker(thing) && !(thing instanceof TudeySceneModel.AreaEntry);
+        if (!holds) return false;
+        return what == RuleFor.ACTOR || WireModel.isTrap(thing, cfg);
+    }
+
+    /** The names of the kinds of rule Add Rule offers for a thing (for one of its sends, named), in the order shown (for the checks). */
+    List<String> kindNames(TudeySceneModel.Entry thing, String send) {
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        ruleKinds(m::add, host.scene(), _editor.getConfigManager(), h -> { }, send, thing);
+        List<String> out = new ArrayList<>();
+        for (Component c : m.getComponents()) if (c instanceof javax.swing.JMenuItem) out.add(((javax.swing.JMenuItem) c).getText());
+        return out;
     }
 
     /**
-     * The kinds of rule, as above; for one send of a thing ({@code send} its title), the signal kind is "When it sends ..." instead: the rule hears that
-     * send (its signal named after it), with nothing to ask.
+     * Adds an item for each kind of rule the level's type allows that makes sense for the thing (see {@link #makesSense}); for an area, those about its
+     * shape come first. Picking one makes the rule (with an empty action) and hands it on. For one send of a thing ({@code send} its title), the signal
+     * kind is "When it sends ..." instead: the rule hears that send, with nothing to ask.
      */
-    private void ruleKinds(java.util.function.Consumer<javax.swing.JMenuItem> menu, TudeySceneModel scene, ConfigManager cfg, java.util.function.Consumer<HandlerConfig> chosen, String send) {
-        Object[][] kinds = {
-            {"When it receives a signal...", HandlerConfig.Signal.class, Ui.Glyph.SIGNAL},
-            {"When the level starts", HandlerConfig.Startup.class, Ui.Glyph.PLAY},
-            {"Every few seconds", HandlerConfig.Timer.class, Ui.Glyph.TIMER},
-            {"When something enters it", HandlerConfig.IntersectionStart.class, Ui.Glyph.IN},
-            {"When something leaves it", HandlerConfig.IntersectionStop.class, Ui.Glyph.OUT},
-            {"While something touches it", HandlerConfig.Intersection.class, Ui.Glyph.AREA},
-            {"The first time something enters it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.OneTimeIntersection.class, Ui.Glyph.FLAG},
-            {"When something stays in it", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.IdleIntersection.class, Ui.Glyph.STOP},
-            {"When a variable changes", HandlerConfig.VariableChanged.class, Ui.Glyph.VARIABLE},
-            {"When it is hit", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.Damage.class, Ui.Glyph.SWORD},
-            {"When its health changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.HealthChanged.class, Ui.Glyph.HEART},
-            {"When a trap changes", com.threerings.projectx.dungeon.config.DungeonHandlerConfig.TrapState.class, Ui.Glyph.WARNING},
-            {"When a signal starts", HandlerConfig.SignalStart.class, Ui.Glyph.SIGNAL},
-            {"When a signal stops", HandlerConfig.SignalStop.class, Ui.Glyph.SIGNAL},
-        };
+    private void ruleKinds(java.util.function.Consumer<javax.swing.JMenuItem> menu, TudeySceneModel scene, ConfigManager cfg, java.util.function.Consumer<HandlerConfig> chosen, String send, TudeySceneModel.Entry thing) {
+        List<Object[]> kinds = new ArrayList<>(java.util.Arrays.asList(KINDS));
+        if (thing instanceof TudeySceneModel.AreaEntry) kinds.sort(java.util.Comparator.comparingInt(k -> k[3] == RuleFor.SHAPE ? 0 : 1));
         com.google.common.base.Predicate<Class<?>> allowed = _editor.getTypeFilter();
         for (Object[] k : kinds) {
             Class<?> type = (Class<?>) k[1];
             if (allowed != null && !allowed.apply(type)) continue;
+            if (!makesSense((RuleFor) k[3], thing, cfg)) continue;
             String label = send != null && type == HandlerConfig.Signal.class ? "When it sends \u201c" + send + "\u201d" : (String) k[0];
             javax.swing.JMenuItem item = new javax.swing.JMenuItem(label, ((Ui.Glyph) k[2]).icon(14, Ui.Tone.ACCENT));
             item.addActionListener(ev -> {
@@ -899,7 +936,7 @@ public final class WireTool extends EditorTool {
                 if (h instanceof HandlerConfig.ActionHandlerConfig) ((HandlerConfig.ActionHandlerConfig) h).action = WireModel.sendTo(signal, tag);
                 if (!ruleWindow(h, true)) return;
                 done(WireModel.ruleMarker(scene, cfg, src, h, null, null));
-            });
+            }, null, src);
             Ui.Flat add = Ui.primary("Add Rule", Ui.Glyph.PLUS, null, "Make a rule that controls it. It joins its handling marker's rules, or goes in a new logic marker beside it, and it starts out sending \u201c" + signal + "\u201d to it.");
             add.addActionListener(ev -> m.show(add, 0, add.getHeight()));
             head.add(add, BorderLayout.EAST);
@@ -922,7 +959,7 @@ public final class WireTool extends EditorTool {
                 if (!ruleWindow(h, true)) return;
                 if (h instanceof HandlerConfig.Signal) done(WireModel.ruleMarker(scene, cfg, src, h, slot, ((HandlerConfig.Signal) h).name));
                 else done(WireModel.ruleBeside(scene, cfg, src, h));
-            }, slot.title());
+            }, slot.title(), src);
             m.show(add, 0, add.getHeight());
         });
         return add;
