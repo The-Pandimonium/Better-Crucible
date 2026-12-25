@@ -232,6 +232,13 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             bar.revalidate();
         }
         updateLayerLabel();
+        { // the sign over the column that shows or hides a layer; a click on it shows or hides them all
+            javax.swing.JTable list = LayerTable.find(_layers);
+            if (list != null) LayerEye.eye(list, () -> {
+                if (_layers == null || _scene == null) return;
+                _layers.handleCollection(LayerEye.toggleAll(_layers.getVisibleLayers(), _scene.getLayers().size()));
+            });
+        }
         showLayers(_activeTool); // with room: a place of the divider remembered from a hidden section would leave it with no height
     }
 
