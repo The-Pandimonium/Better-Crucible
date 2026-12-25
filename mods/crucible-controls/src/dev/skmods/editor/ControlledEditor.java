@@ -1209,6 +1209,20 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         return sb.append(") ").toString();
     }
 
+    /**
+     * The Preferences window, made again (in the same place) in the look now in use. The game makes it once and shows the same one each time; after a
+     * change from one kind of look to the other its sizes were still the first look's. Closed and asked for again, it is made as at a start.
+     */
+    void renewPreferences() {
+        javax.swing.JDialog old = _pdialog;
+        if (old == null || !old.isShowing()) return;
+        java.awt.Point at = old.getLocation();
+        old.dispose();
+        _pdialog = null; // the game makes a new one when it is asked for
+        actionPerformed(new java.awt.event.ActionEvent(this, java.awt.event.ActionEvent.ACTION_PERFORMED, "preferences"));
+        if (_pdialog != null) _pdialog.setLocation(at);
+    }
+
     // ---- the menus: the Controls menu, and the shortcuts of the profile ----
 
     private JMenu controlsMenu;
