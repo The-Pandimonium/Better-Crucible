@@ -231,6 +231,10 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             bar.add(layerLabel, com.samskivert.swing.GroupLayout.FIXED, at);
             bar.revalidate();
         }
+        { // a layer that is hidden shows dimmed in the list
+            javax.swing.JTable list = LayerTable.find(_layers);
+            if (list != null) HiddenDim.install(list);
+        }
         updateLayerLabel();
         showLayers(_activeTool); // with room: a place of the divider remembered from a hidden section would leave it with no height
     }
