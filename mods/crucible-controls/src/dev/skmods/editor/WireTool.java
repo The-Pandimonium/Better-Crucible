@@ -1502,13 +1502,20 @@ public final class WireTool extends EditorTool {
 
     /** A drawn icon: two connectors joined by a wire. */
     static ImageIcon icon() {
+        ImageIcon icon = new ImageIcon(image(false));
+        icon.setDescription("skmods.wire"); // the dark looks know it by this: they swap in the picture made for a dark panel
+        return icon;
+    }
+
+    /** The icon's picture; for a dark panel its dark boxes are a bit brighter (the dots and the wire are as they are). */
+    static BufferedImage image(boolean dark) {
         BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(new Color(230, 150, 30));
         g.draw(new CubicCurve2D.Float(6, 17, 6, 6, 18, 18, 18, 7));
-        g.setColor(new Color(60, 60, 70));
+        g.setColor(dark ? new Color(88, 88, 100) : new Color(60, 60, 70));
         g.fillRoundRect(2, 15, 8, 6, 3, 3);
         g.fillRoundRect(14, 3, 8, 6, 3, 3);
         g.setColor(new Color(220, 220, 230));
@@ -1517,6 +1524,6 @@ public final class WireTool extends EditorTool {
         g.fillOval(16, 5, 2, 2);
         g.fillOval(19, 5, 2, 2);
         g.dispose();
-        return new ImageIcon(img);
+        return img;
     }
 }

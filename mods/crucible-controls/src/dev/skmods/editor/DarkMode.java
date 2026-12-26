@@ -3,6 +3,8 @@ package dev.skmods.editor;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.io.File;
 import java.net.URL;
@@ -29,7 +31,7 @@ import javax.swing.plaf.metal.MetalTheme;
  * the user set it;</li>
  * <li>Light (FlatLaf) and Dark (FlatLaf): FlatLaf's light or dark theme as Knight Launcher's other editors have it (its SpiralView module: FlatLaf, its
  * stylesheet with the Figtree font and its focus colours). FlatLaf is not in the mod: it is loaded from Knight Launcher's own files in the game's folder
- * (the SpiralView module, else the launcher, which has the themes but not the stylesheet). The dark one also darkens the editors' own colours and the
+ * (the SpiralView module, else the launcher, which has the themes but not the stylesheet). The dark one also lightens the editors' dark tool icons, and darkens the editors' own colours and the
  * view's grid and background.</li>
  * </ul>
  * Remembered. Switching to another theme puts back what the one before changed.
@@ -106,8 +108,21 @@ public final class DarkMode {
         } catch (RuntimeException e) {
             System.err.println("[editor] could not save the Theme setting: " + e);
         }
-        if (SwingUtilities.isEventDispatchThread()) apply(editor, theme);
-        else SwingUtilities.invokeLater(() -> apply(editor, theme));
+        if (SwingUtilities.isEventDispatchThread()) switchTo(editor, theme);
+        else SwingUtilities.invokeLater(() -> switchTo(editor, theme));
+    }
+
+    /**
+     * Applies the theme chosen in the preferences. When the kind of look changes (FlatLaf to Swing's own, or back), the Preferences window that is
+     * open is made again afterwards, as the editor makes it at its start: a window made in one look and changed to the other kept the sizes of the
+     * first (its texts were cut, "Sync to 60 F...") and only a new start put it right.
+     */
+    private static void switchTo(Object editor, Theme theme) {
+        boolean flatBefore = current != null && current.flat;
+        boolean done = apply(editor, theme);
+        if (done && editor instanceof ControlledEditor && flatBefore != theme.flat) {
+            SwingUtilities.invokeLater(() -> ((ControlledEditor) editor).renewPreferences());
+        }
     }
 
     /**
@@ -145,6 +160,8 @@ public final class DarkMode {
             view(editor, theme.dark && theme.flat);
             return true;
         }
+        final Map<javax.swing.JTable, Integer> rows = tableRows();
+        final int rowBefore = freshRowHeight();
         try {
             if (light == null) { // the editor's own (Swing's Metal, Ocean)
                 light = UIManager.getLookAndFeel();
@@ -194,6 +211,9 @@ public final class DarkMode {
         try {
             for (Window w : Window.getWindows()) {
                 SwingUtilities.updateComponentTreeUI(w);
+                fit(w);
+                final Window later = w;
+                SwingUtilities.invokeLater(() -> fit(later)); // once the window has laid itself out in the new look
                 TitleBars.set(w, legacy);
                 mark(w);
                 recolor(w, dark);
@@ -202,8 +222,67 @@ public final class DarkMode {
         } finally {
             busy = false;
         }
+        rowsOfTheLook(rows, rowBefore);
         view(editor, dark && theme.flat);
         return true;
+    }
+
+    // ---- the height of the rows of a table ----
+    //
+    // FlatLaf gives every table a row height of its own (taller than Swing's own), and a table that goes back to the editor's look keeps it: the lists
+    // were taller after the switch than they are at the editor's start. A table whose rows have the height the look before gave a new table is a table
+    // that took it from the look: it takes the one the new look gives. A table with a height of its own (set by the editor or the mod) keeps it.
+
+    /** The row height of every table in the windows, now. */
+    private static Map<javax.swing.JTable, Integer> tableRows() {
+        Map<javax.swing.JTable, Integer> out = new java.util.IdentityHashMap<>();
+        for (Window w : Window.getWindows()) collectTables(w, out);
+        return out;
+    }
+
+    private static void collectTables(Component c, Map<javax.swing.JTable, Integer> out) {
+        if (c instanceof javax.swing.JTable) out.put((javax.swing.JTable) c, ((javax.swing.JTable) c).getRowHeight());
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) collectTables(k, out);
+    }
+
+    /** The row height the look in use gives a table of its own. */
+    private static int freshRowHeight() {
+        try {
+            return new javax.swing.JTable().getRowHeight();
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static void rowsOfTheLook(Map<javax.swing.JTable, Integer> before, int rowBefore) {
+        int now = freshRowHeight();
+        if (now <= 0 || rowBefore <= 0 || now == rowBefore) return;
+        for (Map.Entry<javax.swing.JTable, Integer> en : before.entrySet()) {
+            if (en.getValue() == rowBefore) en.getKey().setRowHeight(now);
+        }
+    }
+
+    /**
+     * A dialog that was made in one look is no wider than that look needed: in another look (a font, a check box, a margin of another size) its texts
+     * no longer fit and were cut ("Sync to 60 F..."). It is made as big as the new look asks, never smaller, and never bigger than the screen.
+     */
+    static void fit(Window w) {
+        if (!(w instanceof java.awt.Dialog) || !w.isDisplayable()) return;
+        try {
+            Dimension want = w.getPreferredSize();
+            Rectangle screen = w.getGraphicsConfiguration() == null ? null : w.getGraphicsConfiguration().getBounds();
+            int width = Math.max(w.getWidth(), want.width), height = Math.max(w.getHeight(), want.height);
+            if (screen != null) {
+                width = Math.min(width, screen.width);
+                height = Math.min(height, screen.height);
+            }
+            if (width != w.getWidth() || height != w.getHeight()) {
+                w.setSize(width, height);
+                w.validate();
+            }
+        } catch (RuntimeException e) {
+            // a window that cannot be measured is left as it is
+        }
     }
 
     /** Before a switch from a dark theme: the windows' colours back to the editors' own (the next dark theme makes its own from them). */
@@ -237,12 +316,40 @@ public final class DarkMode {
      * Whether a component's look is not the one in use (it was made, or last changed, in another theme). Two themes of one look (FlatLaf's light
      * and dark, Metal's two) have the same pieces: there the colours the look gave it tell, a background of the other brightness than the theme's.
      */
+    /** The getUI of each kind of component, looked for once. */
+    private static final ClassValue<java.lang.reflect.Method> GET_UI = new ClassValue<java.lang.reflect.Method>() {
+        @Override
+        protected java.lang.reflect.Method computeValue(Class<?> type) {
+            try {
+                return type.getMethod("getUI");
+            } catch (NoSuchMethodException | RuntimeException e) {
+                return null;
+            }
+        }
+    };
+
+    private static final Map<String, Class<?>> UI_CLASSES = new java.util.HashMap<>();
+    private static int uiClassesFor = -1;
+
+    /** The class the look in use gives a kind of component, looked for once for each look (it was looked for with every component). */
+    private static Class<?> uiClass(String id) {
+        if (uiClassesFor != generation) {
+            UI_CLASSES.clear();
+            uiClassesFor = generation;
+        }
+        if (UI_CLASSES.containsKey(id)) return UI_CLASSES.get(id);
+        Class<?> c = UIManager.getDefaults().getUIClass(id, (ClassLoader) UIManager.get("ClassLoader"));
+        UI_CLASSES.put(id, c);
+        return c;
+    }
+
     private static boolean stale(JComponent j) {
         try {
-            Object ui = j.getClass().getMethod("getUI").invoke(j);
+            java.lang.reflect.Method getUI = GET_UI.get(j.getClass());
+            Object ui = getUI == null ? null : getUI.invoke(j);
             if (ui == null) return false;
             String id = j.getUIClassID();
-            Class<?> now = UIManager.getDefaults().getUIClass(id, (ClassLoader) UIManager.get("ClassLoader"));
+            Class<?> now = uiClass(id);
             if (now != null && now != ui.getClass()) return true;
             if (!id.endsWith("UI")) return false;
             String key = id.substring(0, id.length() - 2);
@@ -292,7 +399,8 @@ public final class DarkMode {
             }
             if (!switched || !(e instanceof java.awt.event.HierarchyEvent)) return;
             java.awt.event.HierarchyEvent h = (java.awt.event.HierarchyEvent) e;
-            if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent().getParent() != null) {
+            // the event reaches every component inside the one put in as well: the one put in is walked with all that is in it, once
+            if ((h.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent() == h.getChanged() && h.getComponent().getParent() != null) {
                 // a component put in a window off the Swing thread is one of the window being built: the look was set before it (early), and the
                 // editor's start colours the window
                 if (busy || !SwingUtilities.isEventDispatchThread()) return;
@@ -322,7 +430,7 @@ public final class DarkMode {
             j.putClientProperty(HOOKED, Boolean.TRUE);
             j.addPropertyChangeListener(ev -> {
                 String p = ev.getPropertyName();
-                if (on && ("background".equals(p) || "foreground".equals(p) || "border".equals(p) || "text".equals(p) || legacy && ("document".equals(p) || p.endsWith("con"))))
+                if (on && ("background".equals(p) || "foreground".equals(p) || "border".equals(p) || "text".equals(p) || p.endsWith("con") || legacy && "document".equals(p)))
                     if (j.getClientProperty(PENDING) == null) { // many changes in a row (an editor filling in) are one change of colours
                         j.putClientProperty(PENDING, Boolean.TRUE);
                         SwingUtilities.invokeLater(() -> {
@@ -358,8 +466,8 @@ public final class DarkMode {
         }
         // titled borders (the editors title some in blue)
         borders(j.getBorder(), dark);
-        // Dark (Legacy): the icons that are dark grey or black (the editor's tool icons were drawn for a light panel), and line borders of a dark colour
-        icons(j, dark && legacy);
+        // the icons that are dark grey or black (the editor's tool icons were drawn for a light panel; both dark looks), and, in Dark (Legacy), line borders of a dark colour
+        icons(j, dark);
         if (dark && legacy && j.getBorder() instanceof javax.swing.border.LineBorder) lineBorder(j);
         else if (!(dark && legacy) && j.getClientProperty(LINE) instanceof javax.swing.border.Border) {
             j.setBorder((javax.swing.border.Border) j.getClientProperty(LINE));
@@ -388,10 +496,10 @@ public final class DarkMode {
         if (j instanceof javax.swing.JEditorPane) page((javax.swing.JEditorPane) j, dark && legacy);
     }
 
-    // ---- icons (Dark (Legacy)) ----
+    // ---- icons (both dark looks) ----
     //
     // The editor's tool icons are pictures drawn for a light panel: some are black (the small buttons of the property editors) or a dark grey, partly
-    // transparent (Region, Re-Layer, Markers, Sound, Camera), and they vanish on a dark one. In Dark (Legacy) the dark grey and black pixels of such a
+    // transparent (Region, Re-Layer, Markers, Sound, Camera), and they vanish on a dark one. In the dark looks (Legacy and FlatLaf) the dark grey and black pixels of such a
     // picture are made light (its coloured pixels, and the light ones, stay as they are); the picture's own icon comes back with another theme.
 
     private static final String[] ICON_PROPS = {"icon", "selectedIcon", "rolloverIcon", "rolloverSelectedIcon", "pressedIcon", "disabledIcon", "disabledSelectedIcon"};
@@ -407,6 +515,24 @@ public final class DarkMode {
         }
     }
 
+    /** The picture a component has for one of {@link #ICON_PROPS} (asked directly: it was asked by name, through reflection, for each of them). */
+    private static javax.swing.Icon iconOf(JComponent j, int which) {
+        if (j instanceof javax.swing.AbstractButton) {
+            javax.swing.AbstractButton b = (javax.swing.AbstractButton) j;
+            switch (which) {
+                case 0: return b.getIcon();
+                case 1: return b.getSelectedIcon();
+                case 2: return b.getRolloverIcon();
+                case 3: return b.getRolloverSelectedIcon();
+                case 4: return b.getPressedIcon();
+                case 5: return b.getDisabledIcon();
+                default: return b.getDisabledSelectedIcon();
+            }
+        }
+        javax.swing.JLabel l = (javax.swing.JLabel) j; // a label has the picture and the disabled one
+        return which == 0 ? l.getIcon() : which == 5 ? l.getDisabledIcon() : null;
+    }
+
     private static void icons(JComponent j, boolean dark) {
         if (j instanceof javax.swing.AbstractButton) {
             javax.swing.AbstractButton b = (javax.swing.AbstractButton) j;
@@ -416,16 +542,14 @@ public final class DarkMode {
         } else {
             return;
         }
-        for (String p : ICON_PROPS) {
-            javax.swing.Icon now;
-            try {
-                now = (javax.swing.Icon) j.getClass().getMethod("get" + Character.toUpperCase(p.charAt(0)) + p.substring(1)).invoke(j);
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                continue; // a label has only some of them
-            }
+        for (int i = 0; i < ICON_PROPS.length; i++) {
+            if (i >= 5) continue; // the disabled ones: asking for one a button has not set makes it (a grey copy of the picture) and tells its listeners
+            String p = ICON_PROPS[i];
+            javax.swing.Icon now = iconOf(j, i);
             if (now == null || now instanceof UIResource) continue;
             if (dark && !(now instanceof LightIcon) && now instanceof javax.swing.ImageIcon) {
-                java.awt.Image img = lift(((javax.swing.ImageIcon) now).getImage());
+                javax.swing.ImageIcon ii = (javax.swing.ImageIcon) now;
+                java.awt.Image img = "skmods.wire".equals(ii.getDescription()) ? WireTool.image(true) : lift(ii.getImage()); // the Wire tool has a picture of its own for a dark panel
                 if (img != null) setIcon(j, p, new LightIcon(img, now));
             } else if (!dark && now instanceof LightIcon) {
                 setIcon(j, p, ((LightIcon) now).source);
@@ -434,24 +558,40 @@ public final class DarkMode {
         if (j instanceof javax.swing.AbstractButton) disabled((javax.swing.AbstractButton) j, dark);
     }
 
-    /** The picture of a disabled button in Dark (Legacy): the icon, faded and half grey, so that a tool that cannot be used is clearly not like one that can. */
+    /** The picture of a disabled button in the dark looks: the icon, faded and half grey, so that a tool that cannot be used is clearly not like one that can. */
     private static final class DimIcon extends javax.swing.ImageIcon {
         DimIcon(java.awt.Image image) {
             super(image);
         }
     }
 
+    private static final String DIMMED = "skmods.dark.dimmed";
+    private static final Map<java.awt.Image, java.awt.Image> dimmed = new java.util.WeakHashMap<>();
+
     private static void disabled(javax.swing.AbstractButton b, boolean dark) {
-        javax.swing.Icon dis = b.getDisabledIcon();
+        Object seen = b.getClientProperty(DIMMED);
         if (!dark) {
-            if (dis instanceof DimIcon) b.setDisabledIcon(null);
+            if (seen == null) return; // none was made: not asked (asking a button for its disabled picture makes it one, which is slow)
+            if (b.getDisabledIcon() instanceof DimIcon) b.setDisabledIcon(null);
+            b.putClientProperty(DIMMED, null);
             return;
         }
         javax.swing.Icon cur = b.getIcon();
-        if (!(cur instanceof javax.swing.ImageIcon) || dis instanceof DimIcon || (dis != null && !(dis instanceof UIResource))) return;
+        if (!(cur instanceof javax.swing.ImageIcon)) return;
+        if (seen instanceof java.lang.ref.WeakReference && ((java.lang.ref.WeakReference<?>) seen).get() == cur) return; // done for this picture
+        javax.swing.Icon dis = b.getDisabledIcon();
+        if (dis != null && !(dis instanceof UIResource) && !(dis instanceof DimIcon)) return; // one the editor chose
         java.awt.Image src = ((javax.swing.ImageIcon) cur).getImage();
         int w = src.getWidth(null), h = src.getHeight(null);
         if (w <= 0 || h <= 0 || w > 512 || h > 512) return;
+        synchronized (dimmed) {
+            java.awt.Image known = dimmed.get(src);
+            if (known != null) {
+                b.setDisabledIcon(new DimIcon(known));
+                b.putClientProperty(DIMMED, new java.lang.ref.WeakReference<>(b.getIcon()));
+                return;
+            }
+        }
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         java.awt.Graphics2D g = img.createGraphics();
         g.drawImage(src, 0, 0, null);
@@ -468,7 +608,11 @@ public final class DarkMode {
                 img.setRGB(x, y, (a << 24) | (r << 16) | (gr << 8) | bl);
             }
         }
+        synchronized (dimmed) {
+            dimmed.put(src, img);
+        }
         b.setDisabledIcon(new DimIcon(img));
+        b.putClientProperty(DIMMED, new java.lang.ref.WeakReference<>(b.getIcon()));
     }
 
     private static void setIcon(JComponent j, String prop, javax.swing.Icon icon) {
@@ -484,6 +628,12 @@ public final class DarkMode {
         if (src == null) return null;
         synchronized (lifted) {
             if (lifted.containsKey(src)) return lifted.get(src);
+        }
+        if (isKept(src)) { // the Ground and Area tools' icons keep their own look
+            synchronized (lifted) {
+                lifted.put(src, null);
+            }
+            return null;
         }
         java.awt.Image out = null;
         int w = src.getWidth(null), h = src.getHeight(null);
@@ -532,6 +682,53 @@ public final class DarkMode {
         return out;
     }
 
+    /** The pictures of the game's Ground and Area tools: their icons are not changed in the dark looks (as the light ones, pixel for pixel). */
+    private static int[] kept;
+
+    private static boolean isKept(java.awt.Image src) {
+        if (kept == null) {
+            java.util.List<Integer> l = new java.util.ArrayList<>();
+            for (String n : new String[] {"ground_brush", "area_definer"}) {
+                try (java.io.InputStream in = DarkMode.class.getClassLoader().getResourceAsStream("rsrc/media/tudey/" + n + ".png")) {
+                    if (in == null) continue;
+                    java.awt.image.BufferedImage im = javax.imageio.ImageIO.read(in);
+                    if (im != null) l.add(signature(argb(im)));
+                } catch (java.io.IOException | RuntimeException e) {
+                    // not known: that icon is treated like the others
+                }
+            }
+            int[] k = new int[l.size()];
+            for (int i = 0; i < k.length; i++) k[i] = l.get(i);
+            kept = k;
+        }
+        int w = src.getWidth(null), h = src.getHeight(null);
+        if (kept.length == 0 || w <= 0 || h <= 0 || w > 512 || h > 512) return false;
+        int s = signature(argb(src));
+        for (int k : kept) if (k == s) return true;
+        return false;
+    }
+
+    /** The picture drawn onto a plain ARGB one (the same steps for the game's file and for an icon's picture, so that equal pictures give equal pixels). */
+    private static java.awt.image.BufferedImage argb(java.awt.Image src) {
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(src.getWidth(null), src.getHeight(null), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = b.createGraphics();
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        return b;
+    }
+
+    /** Size and pixels of a picture as one number (the pixels of the transparent parts do not count). */
+    private static int signature(java.awt.image.BufferedImage im) {
+        int h = im.getWidth() * 31 + im.getHeight();
+        for (int y = 0; y < im.getHeight(); y++) {
+            for (int x = 0; x < im.getWidth(); x++) {
+                int p = im.getRGB(x, y);
+                h = h * 31 + ((p >>> 24) == 0 ? 0 : p);
+            }
+        }
+        return h;
+    }
+
     private static final String PAGE = "skmods.dark.page", LINE = "skmods.dark.line";
 
     /** The text and link colours of an HTML page in an editor pane: the component's own (white), and a light blue for links. */
@@ -539,13 +736,14 @@ public final class DarkMode {
         if (!(ep.getDocument() instanceof javax.swing.text.html.HTMLDocument)) return;
         javax.swing.text.html.HTMLDocument doc = (javax.swing.text.html.HTMLDocument) ep.getDocument();
         Object was = ep.getClientProperty(PAGE);
-        if (dark ? was == doc : was == null) return; // done for this page already
+        boolean done = was instanceof java.lang.ref.WeakReference && ((java.lang.ref.WeakReference<?>) was).get() == doc;
+        if (dark ? done : was == null) return; // done for this page already
         javax.swing.text.html.StyleSheet ss = doc.getStyleSheet();
         Color fg = ep.getForeground();
         if (dark) {
             ss.addRule("body { color: " + css(fg) + "; }");
             ss.addRule("a { color: #8ab4f8; }");
-            ep.putClientProperty(PAGE, doc);
+            ep.putClientProperty(PAGE, new java.lang.ref.WeakReference<>(doc)); // not the document: a text UI that is given one as a property takes it for the pane's own
         } else {
             ss.addRule("body { color: " + css(fg) + "; }");
             ss.addRule("a { color: #0000ff; }");
