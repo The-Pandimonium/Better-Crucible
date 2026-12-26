@@ -38,3 +38,4 @@ The code is written with the readable names of [`mappings/`](mappings/projectx-p
 This project was created with assistance from Claude coding to test functionality, implement core features, and to create documentation over used hooks.
 
 GPL-3.0, see [LICENSE](LICENSE).
+This project is not affiliated with Grey Havens.
