@@ -21,6 +21,8 @@ final class LintTool extends PanelTool {
         notes = Ui.toggle("Notes", Ui.Tone.NOTE, true, this::render);
     private List<SceneTools.Issue> issues = new ArrayList<>();
     private boolean checked;
+    /** How many cards are built (more with "Show more"). */
+    private int limit = PAGE;
 
     LintTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor, host, "Lint", "Lint: More checks than the editor's validation, such as signals that lead nowhere, stacked props, and empty shapes.", Colors.LINT,
@@ -39,10 +41,12 @@ final class LintTool extends PanelTool {
     @Override
     public void activate() {
         super.activate();
-        SwingUtilities.invokeLater(this::check);
+        if (sceneChangedSinceLastLook()) SwingUtilities.invokeLater(this::check); // unchanged: what is shown is still right
     }
 
     private void check() {
+        sceneChangedSinceLastLook();
+        limit = PAGE;
         TudeySceneModel scene = scene();
         if (scene == null) return;
         try {
@@ -80,8 +84,12 @@ final class LintTool extends PanelTool {
             boolean on = i.severity == SceneTools.Severity.ERROR ? errors.isSelected() : i.severity == SceneTools.Severity.WARNING ? warnings.isSelected() : notes.isSelected();
             if (!on) continue;
             shown++;
-            list.add(card(i));
+            if (shown <= limit) list.add(card(i));
         }
+        if (shown > limit) list.add(more(shown - limit, () -> {
+            limit += PAGE;
+            render();
+        }));
         if (!checked) list.add(Ui.empty(Ui.Glyph.FLAG, Ui.Tone.NEUTRAL, "Not Checked Yet", "Press Check Again."));
         else if (issues.isEmpty()) list.add(Ui.empty(Ui.Glyph.CHECK, Ui.Tone.OK, "Nothing to Fix", "Lint found no problems in this scene."));
         else if (shown == 0) list.add(Ui.empty(Ui.Glyph.FILTER, Ui.Tone.NEUTRAL, "All Hidden", "Turn a filter above back on to see its problems."));

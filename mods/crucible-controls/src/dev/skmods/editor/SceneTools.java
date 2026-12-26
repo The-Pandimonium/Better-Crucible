@@ -319,7 +319,7 @@ final class SceneTools {
                     for (WireModel.Hop h : s.sends(scene, cfg)) {
                         if (h.tag == null || h.tag.isEmpty() || WireModel.isPlaceholder(h.tag)) continue;
                         List<TudeySceneModel.Entry> list = out.computeIfAbsent(h.tag, x -> new TreeMap<String, List<TudeySceneModel.Entry>>(String.CASE_INSENSITIVE_ORDER)).computeIfAbsent(h.signal == null ? "" : h.signal, x -> new ArrayList<>());
-                        if (!list.contains(e)) list.add(e);
+                        if (!holds(list, e)) list.add(e);
                     }
                 }
             } catch (RuntimeException ex) {
@@ -432,6 +432,12 @@ final class SceneTools {
         return out;
     }
 
+    /** Whether this very thing is in the list. (An entry's equals compares every field, deep: far too slow to look up with.) */
+    static boolean holds(List<TudeySceneModel.Entry> list, TudeySceneModel.Entry e) {
+        for (TudeySceneModel.Entry x : list) if (x == e) return true;
+        return false;
+    }
+
     private static String quote(String s) {
         return "\"" + s + "\"";
     }
@@ -510,9 +516,9 @@ final class SceneTools {
             for (var bySignal : byTag.getValue().entrySet()) {
                 i.sent.merge(bySignal.getKey(), bySignal.getValue().size(), Integer::sum);
                 for (TudeySceneModel.Entry s : bySignal.getValue()) {
-                    if (!i.senders.contains(s)) i.senders.add(s);
+                    if (!holds(i.senders, s)) i.senders.add(s);
                     Group g = i.senderGroups.computeIfAbsent(kindOf(s) + " " + configName(s), k -> new Group(kindOf(s), configName(s)));
-                    if (!g.entries.contains(s)) g.entries.add(s);
+                    if (!holds(g.entries, s)) g.entries.add(s);
                     g.signals.add(bySignal.getKey());
                 }
             }

@@ -32,6 +32,8 @@ final class TagsTool extends PanelTool {
     private final Map<String, Integer> next = new HashMap<>();
     private final Set<String> open = new HashSet<>();
     private List<SceneTools.TagInfo> tags = new ArrayList<>();
+    /** How many cards are built (more with "Show more"). */
+    private int limit = PAGE;
 
     TagsTool(com.threerings.tudey.tools.SceneEditor editor, Host host) {
         super(editor, host, "Tags", "Tags: Every tag in the scene, grouped by what has it and what signals it. Find the tags that lead nowhere, and rename a tag everywhere.", Colors.TAGS,
@@ -45,16 +47,19 @@ final class TagsTool extends PanelTool {
         filter.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
+                limit = PAGE;
                 render();
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
+                limit = PAGE;
                 render();
             }
 
             @Override
             public void changedUpdate(DocumentEvent e) {
+                limit = PAGE;
                 render();
             }
         });
@@ -90,10 +95,12 @@ final class TagsTool extends PanelTool {
     @Override
     public void activate() {
         super.activate();
-        SwingUtilities.invokeLater(this::refresh);
+        if (sceneChangedSinceLastLook()) SwingUtilities.invokeLater(this::refresh); // unchanged: what is shown is still right
     }
 
     private void refresh() {
+        sceneChangedSinceLastLook();
+        limit = PAGE;
         TudeySceneModel scene = scene();
         if (scene == null) return;
         try {
@@ -121,8 +128,12 @@ final class TagsTool extends PanelTool {
             if (wrongOnly.isSelected() && !bad(t)) continue;
             if (!f.isEmpty() && !t.tag.toLowerCase().contains(f)) continue;
             shown++;
-            list.add(card(t));
+            if (shown <= limit) list.add(card(t));
         }
+        if (shown > limit) list.add(more(shown - limit, () -> {
+            limit += PAGE;
+            render();
+        }));
         if (tags.isEmpty()) list.add(Ui.empty(Ui.Glyph.TAG, Ui.Tone.NEUTRAL, "No Tags in This Scene", "Things get a tag when they are wired together with the Wire tool, or through their properties."));
         else if (shown == 0) list.add(Ui.empty(Ui.Glyph.FILTER, Ui.Tone.NEUTRAL, "No Matching Tags", wrongOnly.isSelected() ? "None of them looks wrong." : "Try a different search."));
         status.say(tags.size() + " tag" + (tags.size() == 1 ? "" : "s") + (wrong > 0 ? ", " + wrong + " of which " + (wrong == 1 ? "looks" : "look") + " wrong." : ", none of which looks wrong."),
@@ -138,7 +149,15 @@ final class TagsTool extends PanelTool {
         Ui.Card c = Ui.card(tone == null ? Ui.of(Colors.TAGS) : tone.color());
         c.hoverable(() -> {
             if (!open.remove(t.tag)) open.add(t.tag);
-            render();
+            int at = list.getComponentZOrder(c);
+            if (at < 0) {
+                render();
+                return;
+            }
+            list.remove(at);
+            list.add(card(t), at);
+            list.revalidate();
+            list.repaint();
         });
         JPanel body = Ui.stack(3);
         JLabel chevron = new JLabel((isOpen ? Ui.Glyph.CHEVRON_DOWN : Ui.Glyph.CHEVRON_RIGHT).icon(12, Ui.Tone.NEUTRAL));

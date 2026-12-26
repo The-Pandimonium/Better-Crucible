@@ -157,6 +157,52 @@ abstract class PanelTool extends EditorTool {
         return row;
     }
 
+    // ---- knowing whether the scene changed (so a panel does not read it all again each time it is shown) ----
+
+    private TudeySceneModel watched;
+    private int edits, seenEdits = -1;
+    private final TudeySceneModel.Observer watcher = new TudeySceneModel.Observer() {
+        @Override
+        public void entryAdded(TudeySceneModel.Entry e) {
+            edits++;
+        }
+
+        @Override
+        public void entryUpdated(TudeySceneModel.Entry o, TudeySceneModel.Entry n) {
+            edits++;
+        }
+
+        @Override
+        public void entryRemoved(TudeySceneModel.Entry e) {
+            edits++;
+        }
+    };
+
+    /** True when the scene is another one than last time, or something in it was added, changed or removed since the last call. */
+    protected boolean sceneChangedSinceLastLook() {
+        TudeySceneModel s = scene();
+        if (s != watched) {
+            if (watched != null) watched.removeObserver(watcher);
+            watched = s;
+            if (s != null) s.addObserver(watcher);
+            edits++;
+        }
+        boolean changed = edits != seenEdits;
+        seenEdits = edits;
+        return changed;
+    }
+
+    /** How many cards a list panel builds at first; more come with its "Show more" button. */
+    static final int PAGE = 60;
+
+    /** The "Show more" line at the end of a long list. */
+    static JComponent more(int hidden, Runnable showMore) {
+        JPanel row = Ui.clear(new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 2)));
+        row.add(Ui.primary("Show " + Math.min(hidden, PAGE) + " more (" + hidden + " hidden)", Ui.Glyph.CHEVRON_DOWN, showMore, "Build the next cards of the list."));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        return row;
+    }
+
     /** A list of items in a scroll pane. */
     static JScrollPane scrolling(JPanel list, int width, int height) {
         list.setOpaque(false);
