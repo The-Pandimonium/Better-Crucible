@@ -413,9 +413,71 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     @Override
     public void handleEntrys(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
         if (pendingLayer >= 0 && entries.length > 0 && !anyTile(entries)) putLayerBack(); // no tile: it goes on the layer chosen, also right after a stroke
+        Map<Integer, List<Object>> own = onOtherLayers(entries, true);
+        if (!own.isEmpty()) { // things a move took from another layer (Ignore layers): put back on their own
+            List<com.threerings.tudey.data.TudeySceneModel.Entry> rest = new ArrayList<>();
+            for (com.threerings.tudey.data.TudeySceneModel.Entry e : entries) if (!inAny(own, e)) rest.add(e);
+            boolean group = own.size() + (rest.isEmpty() ? 0 : 1) > 1;
+            if (group) _undoSupport.beginUpdate();
+            try {
+                for (Map.Entry<Integer, List<Object>> en : own.entrySet()) {
+                    com.threerings.tudey.data.TudeySceneModel.Entry[] add = en.getValue().toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]);
+                    _undoSupport.postEdit(new com.threerings.tudey.tools.EntryEdit(_scene, _editId, en.getKey(), add, NO_ENTRIES, NO_KEYS));
+                }
+                if (!rest.isEmpty()) handleEntrys(rest.toArray(NO_ENTRIES));
+            } finally {
+                if (group) _undoSupport.endUpdate();
+            }
+            return;
+        }
         int was = keepLayer();
         super.handleEntrys(entries);
         restoreLayer(was);
+    }
+
+    // ---- Ignore layers: a thing taken from another layer stays on its own layer ----
+    //
+    // The editor gives each edit the selected layer: what a move takes away is put down on it, and what a removal took comes back on it with Undo.
+    // Without Ignore layers only the selected layer's things can be taken, so that is their own; with it, a thing of another layer that was moved, or
+    // deleted and brought back with Undo, was left on the selected layer for good. Those things get edits of their own layer instead.
+
+    private static final com.threerings.tudey.data.TudeySceneModel.Entry[] NO_ENTRIES = {};
+    private static final Object[] NO_KEYS = {};
+
+    /** The layers of the things a move took away (by key), until they are put down. */
+    private final Map<Object, Integer> takenLayers = new HashMap<>();
+
+    @Override
+    public void removeAndMove(com.threerings.tudey.data.TudeySceneModel.Entry... entries) {
+        takenLayers.clear();
+        if (_scene != null) for (com.threerings.tudey.data.TudeySceneModel.Entry e : entries) {
+            if (e != null && !(e instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry)) takenLayers.put(e.getKey(), _scene.getLayer(e.getKey()));
+        }
+        super.removeAndMove(entries);
+    }
+
+    /**
+     * The things (entries, or keys) that belong on a layer other than the selected one, by layer: for a removal the layer they are on, for things put
+     * down ({@code taken}) the layer a move took them from. Tiles are always on the base layer, as the editor has them.
+     */
+    private Map<Integer, List<Object>> onOtherLayers(Object[] things, boolean taken) {
+        Map<Integer, List<Object>> out = new java.util.TreeMap<>();
+        if (_scene == null || _layers == null || things.length == 0 || taken && takenLayers.isEmpty()) return out;
+        int selected = _layers.getSelectedLayer(), count = _scene.getLayers().size();
+        for (Object o : things) {
+            if (o == null || o instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry || o instanceof com.threerings.tudey.util.Coord) continue;
+            Object key = o instanceof com.threerings.tudey.data.TudeySceneModel.Entry ? ((com.threerings.tudey.data.TudeySceneModel.Entry) o).getKey() : o;
+            if (!(key instanceof Integer)) continue; // only these have a layer (the scene puts the others on the base layer)
+            Integer layer = taken ? takenLayers.remove(key) : (_scene.getEntry(key) == null ? null : Integer.valueOf(_scene.getLayer(key)));
+            if (layer == null || layer == selected || layer < 0 || layer >= count) continue;
+            out.computeIfAbsent(layer, l -> new ArrayList<>()).add(o);
+        }
+        return out;
+    }
+
+    private static boolean inAny(Map<Integer, List<Object>> groups, Object o) {
+        for (List<Object> l : groups.values()) for (Object x : l) if (x == o) return true;
+        return false;
     }
 
     @Override
@@ -429,6 +491,22 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     @Override
     public void removeEntries(Object... keys) {
         if (pendingLayer >= 0 && keys.length > 0 && !anyTile(keys)) putLayerBack();
+        Map<Integer, List<Object>> own = onOtherLayers(keys, false);
+        if (!own.isEmpty()) { // things of another layer (Ignore layers): an Undo brings them back on it
+            List<Object> rest = new ArrayList<>();
+            for (Object k : keys) if (!inAny(own, k)) rest.add(k);
+            boolean group = own.size() + (rest.isEmpty() ? 0 : 1) > 1;
+            if (group) _undoSupport.beginUpdate();
+            try {
+                for (Map.Entry<Integer, List<Object>> en : own.entrySet()) {
+                    _undoSupport.postEdit(new com.threerings.tudey.tools.EntryEdit(_scene, _editId, en.getKey(), NO_ENTRIES, NO_ENTRIES, en.getValue().toArray()));
+                }
+                if (!rest.isEmpty()) removeEntries(rest.toArray());
+            } finally {
+                if (group) _undoSupport.endUpdate();
+            }
+            return;
+        }
         int was = keepLayer();
         super.removeEntries(keys);
         restoreLayer(was);

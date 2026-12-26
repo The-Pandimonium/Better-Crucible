@@ -47,10 +47,57 @@ public final class FastPaint {
         }
     }
 
+    // ---- the grid of the set searched last, kept while the painter lays its tiles ----
+    //
+    // The painter searches a set, lays a tile, takes the tile's cells out of the set (removeAll, which comes here too) and searches again. Reading the
+    // set into a grid was a third of each search: the grid is kept, and the cells taken out are taken out of it as well. It is used again only for the
+    // same set with as many cells as the grid has (anything else changed the set some other way: the grid is made again).
+
+    private static java.lang.ref.WeakReference<CoordSet> keptSet;
+    private static Grid kept;
+    private static int keptCells;
+
+    private static synchronized Grid grid(CoordSet set) {
+        if (kept != null && keptSet.get() == set && keptCells == set.size()) return kept;
+        Grid g = Grid.of(set);
+        kept = g;
+        keptSet = g == null ? null : new java.lang.ref.WeakReference<>(set);
+        keptCells = set.size();
+        return g;
+    }
+
+    /** The painter's {@code set.removeAll(rect)}: the same, and the cells go out of the kept grid too. */
+    public static boolean removeAll(CoordSet set, Rectangle r) {
+        boolean changed = set.removeAll(r);
+        synchronized (FastPaint.class) {
+            if (kept == null || keptSet.get() != set) return changed;
+            Grid g = kept;
+            int out = 0;
+            int rx = r.intValue, ry = r.intValue2; // (the x and the y, as the game names them)
+            int fromX = Math.max(rx, g.x0), toX = Math.min(rx + r.width, g.x0 + g.w);
+            int fromY = Math.max(ry, g.y0), toY = Math.min(ry + r.height, g.y0 + g.h);
+            for (int y = fromY; y < toY; y++) {
+                int base = (y - g.y0) * g.w - g.x0;
+                for (int x = fromX; x < toX; x++) {
+                    if (g.cell[base + x]) {
+                        g.cell[base + x] = false;
+                        out++;
+                    }
+                }
+            }
+            keptCells -= out;
+            if (keptCells != set.size() || keptCells == 0) { // not what the grid says: let it go
+                kept = null;
+                keptSet = null;
+            }
+        }
+        return changed;
+    }
+
     /** The largest rectangle all of whose cells are in the set (as {@link CoordSet#getLargestRegion}; all zeros when the set is empty). */
     public static Rectangle largestRegion(CoordSet set, Rectangle r) {
         if (set.size() < SMALL) return set.getLargestRegion(r);
-        Grid g = Grid.of(set);
+        Grid g = grid(set);
         if (g == null) return set.getLargestRegion(r);
         r.set(0, 0, 0, 0);
         int best = 0;
@@ -81,7 +128,7 @@ public final class FastPaint {
     /** A place, at random, among all those where a block of {@code w} by {@code h} cells is wholly in the set (as {@link CoordSet#pickRandom(int, int, Coord)}). */
     public static Coord pickRandom(CoordSet set, int w, int h, Coord c) {
         if (set.size() < SMALL || w < 1 || h < 1) return set.pickRandom(w, h, c);
-        Grid g = Grid.of(set);
+        Grid g = grid(set);
         if (g == null) return set.pickRandom(w, h, c);
         if (w == 1 && h == 1) {
             int k = Randoms.threadLocal().getInt(set.size());

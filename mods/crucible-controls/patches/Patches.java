@@ -15,6 +15,9 @@ public final class Patches implements ModPatches {
             Hook.of("dev.skmods.editor.FastPaint", "largestRegion", "(Lcom/threerings/tudey/util/CoordSet;" + rect + ")" + rect));
         p.redirectCalls(painter, null, set, "pickRandom", "(II" + coord + ")" + coord,
             Hook.of("dev.skmods.editor.FastPaint", "pickRandom", "(Lcom/threerings/tudey/util/CoordSet;II" + coord + ")" + coord));
+        // the cells of each tile laid are taken out of the set: the searches' grid is kept up to date instead of being made again for the next tile
+        p.redirectCalls(painter, null, set, "removeAll", "(" + rect + ")Z",
+            Hook.of("dev.skmods.editor.FastPaint", "removeAll", "(Lcom/threerings/tudey/util/CoordSet;" + rect + ")Z"));
         // the label of a type, "ActionConfig / Compound": the mod can leave the first part out (View > Hide Config Words)
         p.wrapReturn("com.threerings.editor.swing.BasePropertyEditor", "getLabel", "(Ljava/lang/Class;)Ljava/lang/String;",
             Hook.of("dev.skmods.editor.ConfigWords", "label", "(Ljava/lang/String;)Ljava/lang/String;"));
