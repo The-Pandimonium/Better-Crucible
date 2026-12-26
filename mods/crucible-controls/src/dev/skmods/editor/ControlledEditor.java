@@ -1212,7 +1212,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     // ---- the menus: the Controls menu, and the shortcuts of the profile ----
 
     private JMenu controlsMenu;
-    private javax.swing.JCheckBoxMenuItem pathItem, layersItem;
+    private javax.swing.JCheckBoxMenuItem pathItem, layersItem, wordsItem;
     private ControlsDialog dialog;
     private final Map<String, KeyStroke> originals = new HashMap<>();
     private final Map<String, JMenuItem> items = new LinkedHashMap<>();
@@ -1308,6 +1308,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             layersItem.setToolTipText("Show the Layers section whatever the tool (else only for the tools that pick things or put them in a layer)");
             layersItem.addActionListener(ev -> setAlwaysLayers(layersItem.isSelected()));
         }
+        if (wordsItem == null) {
+            wordsItem = new javax.swing.JCheckBoxMenuItem("Hide Config Words", ConfigWords.hidden());
+            wordsItem.setToolTipText("Leave out the class name before the type, \"ActionConfig / Compound\" becomes \"Compound\" (editors opened from now on)");
+            wordsItem.addActionListener(ev -> ConfigWords.setHidden(wordsItem.isSelected()));
+        }
         if (pathItem.getParent() == null) {
             for (int i = 0; i < bar.getMenuCount(); i++) {
                 JMenu m = bar.getMenu(i);
@@ -1315,6 +1320,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                     m.addSeparator();
                     m.add(layersItem);
                     m.add(pathItem);
+                    m.add(wordsItem);
                     break;
                 }
             }
@@ -1335,7 +1341,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         for (Component c : menu.getMenuComponents()) {
             if (c instanceof JMenu) {
                 scan((JMenu) c, path + "/" + ((JMenu) c).getText());
-            } else if (c == pathItem) {
+            } else if (c == pathItem || c == wordsItem) {
                 continue; // ours, not a command of the editor
             } else if (c instanceof JMenuItem && ((JMenuItem) c).getText() != null && !((JMenuItem) c).getText().isEmpty()) {
                 String p = path + "/" + ((JMenuItem) c).getText();

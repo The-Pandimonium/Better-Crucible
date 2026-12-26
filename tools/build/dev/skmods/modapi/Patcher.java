@@ -143,6 +143,30 @@ public final class Patcher implements AutoCloseable {
     }
 
     /**
+     * What the method returns goes through the hook before it is returned, and the hook's result is returned instead: the hook takes one argument, of the
+     * return type, and returns the same type ({@code Hook.of("my.Class", "fix", "(Ljava/lang/String;)Ljava/lang/String;")}).
+     */
+    public Patcher wrapReturn(String gameClass, String method, String descriptor, Hook hook) {
+        String cn = gameClass(gameClass);
+        String mn = map.obfMethod(gameClass.replace('.', '/'), method, descriptor);
+        String md = map.desc(descriptor, false);
+        ClassDesc hookOwner = ClassDesc.ofInternalName(hook.owner);
+        MethodTypeDesc hookType = MethodTypeDesc.ofDescriptor(map.desc(hook.descriptor, false));
+        boolean[] done = {false};
+        addBody(cn, m -> m.methodName().equalsString(mn) && m.methodType().equalsString(md), (b, e) -> {
+            if (e instanceof ReturnInstruction r && r.typeKind() != TypeKind.VOID) {
+                done[0] = true;
+                b.invokestatic(hookOwner, hook.name, hookType);
+            }
+            b.with((CodeElement) e);
+        });
+        checks.add(() -> {
+            if (!done[0]) throw new IllegalStateException("no value returned by " + method + descriptor + " in " + gameClass + " (the game's " + mn + md + ")");
+        });
+        return this;
+    }
+
+    /**
      * The hook is called first thing in the method, and what it returns <b>replaces the parameter</b> {@code param} (counted from 0): the method goes on with the
      * hook's result. The hook returns a value of the parameter's type (or one that can take its place).
      */
