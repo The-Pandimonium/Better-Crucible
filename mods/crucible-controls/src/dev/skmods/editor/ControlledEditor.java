@@ -215,6 +215,10 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     /** The Ignore layers box under the Layers title, and the selected layer beside the mouse position above the view. */
     private void addLayerControls() {
+        { // the order of the layers' columns: kept
+            javax.swing.JTable list = LayerTable.find(_layers);
+            if (list != null) ColumnOrder.keep(list, "layerColumns");
+        }
         if (_layers != null && ignoreBox == null) {
             ignoreBox = new javax.swing.JCheckBox("Ignore layers", ignoreLayers());
             ignoreBox.setToolTipText("Click and select things in any layer that is shown, not only the selected one (what is placed still goes into the selected layer)");
