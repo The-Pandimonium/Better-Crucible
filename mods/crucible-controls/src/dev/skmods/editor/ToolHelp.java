@@ -12,8 +12,9 @@ final class ToolHelp {
 
     static {
         String sel = "The menu bar shows how many things are selected.";
-        TEXTS.put("arrow", "Click a thing to select it and edit its settings. Drag a selected thing to move it. " + sel);
-        TEXTS.put("selector", "Drag a rectangle to select everything inside it. " + sel);
+        String gizmo = "Tick <b>Gizmo</b> to get handles on the selection: arrows and squares to move it, rings to turn it, cubes to resize it (hold Shift to drag without snapping). One drag is one undo step.";
+        TEXTS.put("arrow", "Click a thing to select it and edit its settings. Drag a selected thing to move it. " + sel + " " + gizmo);
+        TEXTS.put("selector", "Drag a rectangle to select everything inside it. " + sel + " " + gizmo);
         TEXTS.put("mover", "Click a thing, or the selection, to pick it up. Move the mouse and click to put it down. The mouse wheel rotates what you carry (hold Shift for small steps).");
         TEXTS.put("eyedropper", "Click a thing to carry a copy of it, then click to put copies down. The mouse wheel rotates what you carry (hold Shift for small steps).");
         TEXTS.put("layer_changer", "Choose the target layer, then use <b>Move</b> or <b>Copy</b> to send the selected things to it. You can also click a single thing to send it.");

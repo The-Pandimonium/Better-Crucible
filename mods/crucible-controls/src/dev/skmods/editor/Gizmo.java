@@ -1,0 +1,1332 @@
+package dev.skmods.editor;
+
+import com.threerings.config.ConfigManager;
+import com.threerings.math.Quaternion;
+import com.threerings.math.Rect;
+import com.threerings.math.Transform3D;
+import com.threerings.math.Vector3f;
+import com.threerings.tudey.data.TudeySceneModel;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.awt.event.MouseMotionListener;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import org.lwjgl.opengl.GL11;
+
+/**
+ * Handles to move, turn and resize what is selected, like the ones of Unity or Unreal: arrows (and squares between them) to move along an axis or in a
+ * plane, rings to turn around an axis, cubes to resize. They are drawn over the scene at the middle of the selection, in the Select and Region tools,
+ * while the tool's "Gizmo" box is ticked. Dragging one transforms everything selected at once, around the middle of the selection: props any way (all
+ * three axes, any angle, any size), areas and paths as well, tiles by whole tiles and quarter turns around the vertical axis (what a tile is).
+ *
+ * <p>The world's axes are the handles' axes: X (red) and Y (green) along the ground, Z (blue) up. Everything snaps (a step of the grid, 15 degrees, a
+ * twentieth of the size) unless Shift is held. A drag is one step of Undo. Tiles are moved when the button is let go (they cannot be on top of each other
+ * on the way); everything else follows the mouse.
+ *
+ * <p>The geometry and the maths are here and know nothing of the editor but what {@link Host} says, so they are tried on their own. The editor's part is
+ * in {@link ControlledEditor}.
+ */
+final class Gizmo implements MouseListener, MouseMotionListener {
+    /** What the gizmo needs of the editor. */
+    interface Host {
+        /** A ray into the scene through a pixel of the view (origin and direction, 3 numbers each); false when it cannot be told. */
+        boolean pick(int x, int y, double[] origin, double[] direction);
+
+        /** The size of the view in pixels. */
+        int width();
+
+        int height();
+
+        /** Where the mouse is over the view (x, y), or null when it is not. */
+        int[] mouse();
+
+        /** The tool is one the gizmo is for (Select, Region) and the editor is not busy with the camera, a test or a closed scene. */
+        boolean active();
+
+        /** What is selected now (the scene's own entries; not to be changed). */
+        TudeySceneModel.Entry[] selection();
+
+        ConfigManager config();
+
+        /** The height of the editor's grid, in world units: where things without a height of their own are taken to be. */
+        float gridHeight();
+
+        /** The scene the editor shows now (a drag stops when it is another). */
+        Object scene();
+
+        /** Starts a new step of Undo: everything until the next call is one. */
+        void newStep();
+
+        /** Replaces these entries (the same keys) by the new ones; one step of Undo together with the others since {@link #newStep}. */
+        void update(TudeySceneModel.Entry[] entries);
+
+        /**
+         * Shows the tiles of the selection as they would be (by key: the old place, and where they would be), taking away what is under them. The
+         * scene is changed without any Undo; every call replaces the one before, and {@link #clearPreview} puts it all back.
+         */
+        void previewTiles(Object[] oldKeys, TudeySceneModel.Entry[] tiles);
+
+        /** Puts the scene back as it was before {@link #previewTiles} (nothing to do when there is no preview). */
+        void clearPreview();
+
+        /** Tiles: the ones that moved (by key: the old place), and where they are now. One step of Undo with the rest (it clears a preview itself). */
+        void moveTiles(Object[] oldKeys, TudeySceneModel.Entry[] tiles);
+
+        /** Selects exactly these. */
+        void select(TudeySceneModel.Entry[] entries);
+
+    }
+
+    enum Mode {
+        MOVE("Move", "Drag an arrow to move along an axis, or a square to move in a plane"),
+        ROTATE("Rotate", "Drag a ring to turn around its axis"),
+        SCALE("Scale", "Drag a cube to make the selection bigger or smaller (props, areas and paths); the X and Y cubes stretch areas along that axis only");
+
+        final String label, tip;
+
+        Mode(String label, String tip) {
+            this.label = label;
+            this.tip = tip;
+        }
+    }
+
+    // ---- what is chosen ----
+
+    private final Host host;
+    private boolean enabled;
+    private Mode mode = Mode.MOVE;
+
+    Gizmo(Host host) {
+        this.host = host;
+        try {
+            enabled = ModConfig.settings().getBoolean("gizmo", false);
+            mode = Mode.valueOf(ModConfig.settings().get("gizmoMode", "MOVE"));
+        } catch (RuntimeException e) {
+            // the defaults
+        }
+    }
+
+    boolean enabled() {
+        return enabled;
+    }
+
+    void setEnabled(boolean on) {
+        if (enabled == on) return;
+        enabled = on;
+        try {
+            ModConfig.settings().putBoolean("gizmo", on);
+        } catch (RuntimeException e) {
+            // not kept
+        }
+        if (!on) cancel();
+        refresh();
+    }
+
+    Mode mode() {
+        return mode;
+    }
+
+    void setMode(Mode m) {
+        if (mode == m) return;
+        if (dragging) cancel();
+        mode = m;
+        try {
+            ModConfig.settings().put("gizmoMode", m.name());
+        } catch (RuntimeException e) {
+            // not kept
+        }
+        refresh();
+    }
+
+    // ---- maths on 3 numbers (doubles; kept apart from the game's classes) ----
+
+    private static double[] v(double x, double y, double z) {
+        return new double[] {x, y, z};
+    }
+
+    private static double[] add(double[] a, double[] b) {
+        return v(a[0] + b[0], a[1] + b[1], a[2] + b[2]);
+    }
+
+    private static double[] sub(double[] a, double[] b) {
+        return v(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+
+    private static double[] mul(double[] a, double s) {
+        return v(a[0] * s, a[1] * s, a[2] * s);
+    }
+
+    private static double dot(double[] a, double[] b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+
+    private static double[] cross(double[] a, double[] b) {
+        return v(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+    }
+
+    private static double len(double[] a) {
+        return Math.sqrt(dot(a, a));
+    }
+
+    private static double[] unit(double[] a) {
+        double l = len(a);
+        return l < 1e-12 ? v(0, 0, 0) : mul(a, 1 / l);
+    }
+
+    private static final double[][] AXES = {v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)};
+    private static final String[] AXIS_NAME = {"X", "Y", "Z"};
+
+    /** The point of a rotated about the axis (a unit vector) by the angle (right-handed). */
+    static double[] rotate(double[] a, double[] axis, double angle) {
+        double c = Math.cos(angle), s = Math.sin(angle);
+        // Rodrigues
+        return add(add(mul(a, c), mul(cross(axis, a), s)), mul(axis, dot(axis, a) * (1 - c)));
+    }
+
+    /**
+     * Distance from the line (o + t * d, d a unit vector) to the segment a-b. out[0] is the segment's parameter (0..1) of the closest point, out[1] the
+     * line's t there.
+     */
+    private static double rayToSegment(double[] o, double[] d, double[] a, double[] b, double[] out) {
+        double[] vv = sub(b, a), w0 = sub(o, a);
+        double bb = dot(d, vv), cc = dot(vv, vv), dd = dot(d, w0), ee = dot(vv, w0);
+        double denom = cc - bb * bb;
+        double s = denom < 1e-9 * Math.max(1, cc) ? 0 : (ee - bb * dd) / denom;
+        s = Math.max(0, Math.min(1, s));
+        double[] p = add(a, mul(vv, s));
+        double t = dot(d, sub(p, o));
+        double[] q = add(o, mul(d, t));
+        if (out != null) {
+            out[0] = s;
+            out[1] = t;
+        }
+        return len(sub(q, p));
+    }
+
+    /** The parameter along the line (p0 + tau * u, u a unit vector) of the point closest to the ray (o + t * d, d a unit vector); NaN when they are nearly parallel. */
+    static double rayToLine(double[] o, double[] d, double[] p0, double[] u) {
+        double[] w0 = sub(o, p0);
+        double b = dot(d, u), dd = dot(d, w0), e = dot(u, w0);
+        double denom = 1 - b * b;
+        if (denom < 1e-4) return Double.NaN;
+        // line 1: o + t d; line 2: p0 + tau u: tau = (e - b * dd) / denom
+        return (e - b * dd) / denom;
+    }
+
+    /** Where the ray meets the plane through p0 with the normal n, or null when it is parallel (or behind). */
+    static double[] rayToPlane(double[] o, double[] d, double[] p0, double[] n) {
+        double den = dot(d, n);
+        if (Math.abs(den) < 1e-5) return null;
+        double t = dot(sub(p0, o), n) / den;
+        return add(o, mul(d, t));
+    }
+
+    // ---- the camera, as the view's rays tell it ----
+
+    /** One frame's view: where the eye is, which way it looks, how big a pixel is at a distance. */
+    private static final class View {
+        double[] eye, forward, right, up;
+        int w, h;
+        boolean ortho;
+        double pixelAngle, pixelSize;
+
+        double depth(double[] p) {
+            return dot(sub(p, eye), forward);
+        }
+
+        /** The size of a pixel at this point, in world units. */
+        double pixel(double[] p) {
+            return ortho ? pixelSize : Math.max(1e-6, depth(p)) * pixelAngle;
+        }
+    }
+
+    private View view() {
+        int w = host.width(), h = host.height();
+        if (w < 4 || h < 4) return null;
+        double[] o0 = new double[3], d0 = new double[3], o1 = new double[3], d1 = new double[3];
+        if (!host.pick(w / 2, h / 2, o0, d0) || !host.pick(w / 2 + 1, h / 2, o1, d1)) return null;
+        View vw = new View();
+        double[] n0 = unit(d0), n1 = unit(d1);
+        vw.forward = n0;
+        vw.ortho = len(sub(n0, n1)) < 1e-7;
+        if (vw.ortho) {
+            vw.eye = o0;
+            vw.pixelSize = len(sub(o1, o0));
+        } else {
+            // the rays pass through the eye: where two of them meet
+            vw.eye = eyeOf(o0, n0, o1, n1);
+            vw.pixelAngle = len(sub(n1, n0));
+        }
+        if (vw.eye == null || Double.isNaN(vw.eye[0])) return null;
+        double[] across = vw.ortho ? sub(o1, o0) : sub(n1, n0);
+        double[] r = sub(across, mul(n0, dot(across, n0)));
+        if (len(r) < 1e-12) return null;
+        vw.right = unit(r);
+        vw.up = cross(vw.right, vw.forward);
+        vw.w = w;
+        vw.h = h;
+        return vw;
+    }
+
+    /** Where two rays through the same point meet (the closest point between them). */
+    private static double[] eyeOf(double[] o0, double[] n0, double[] o1, double[] n1) {
+        double[] w = sub(o0, o1);
+        double b = dot(n0, n1), d = dot(n0, w), e = dot(n1, w);
+        double den = 1 - b * b;
+        if (den < 1e-12) return null;
+        double s = (b * e - d) / den, t = (e - b * d) / den;
+        double[] p = add(o0, mul(n0, s)), q = add(o1, mul(n1, t));
+        return mul(add(p, q), 0.5);
+    }
+
+    // ---- the selection ----
+
+    /** What the selection is made of, and where its middle is. */
+    private static final class Selected {
+        double[] pivot;
+        boolean tiles, others, scalable, areas;
+        int count;
+        long stamp;
+    }
+
+    private Selected selected;
+    private long selectedStamp = Long.MIN_VALUE;
+
+    /** A number that changes when what is selected, or any of it, is replaced (an update puts a new entry in its place). */
+    private static long stampOf(TudeySceneModel.Entry[] sel) {
+        long h = sel.length;
+        for (TudeySceneModel.Entry e : sel) h = h * 31 + System.identityHashCode(e);
+        return h;
+    }
+
+    private Selected selected(TudeySceneModel.Entry[] sel) {
+        long st = stampOf(sel);
+        if (selected != null && selectedStamp == st) return selected;
+        selectedStamp = st;
+        selected = measure(sel);
+        return selected;
+    }
+
+    private Selected measure(TudeySceneModel.Entry[] sel) {
+        Selected s = new Selected();
+        s.count = sel.length;
+        if (sel.length == 0) return s;
+        ConfigManager cm = host.config();
+        Rect all = new Rect();
+        Rect one = new Rect();
+        double zSum = 0;
+        int zCount = 0;
+        TudeySceneModel.PlaceableEntry single = null;
+        boolean first = true;
+        for (TudeySceneModel.Entry e : sel) {
+            if (e instanceof TudeySceneModel.TileEntry) {
+                s.tiles = true;
+                zSum += com.threerings.tudey.util.TudeySceneMetrics.getTileZ(e.getElevation());
+                zCount++;
+            } else {
+                s.others = true;
+                s.scalable = true;
+                if (e instanceof TudeySceneModel.AreaEntry) s.areas = true;
+                if (e instanceof TudeySceneModel.PlaceableEntry) {
+                    TudeySceneModel.PlaceableEntry p = (TudeySceneModel.PlaceableEntry) e;
+                    p.transform.update(1);
+                    zSum += p.transform.getTranslation().z;
+                    zCount++;
+                    if (sel.length == 1) single = p;
+                }
+            }
+            e.getBounds(cm, one);
+            if (first) {
+                all.set(one);
+                first = false;
+            } else {
+                all.addLocal(one);
+            }
+        }
+        com.threerings.math.Vector2f c = all.getCenter();
+        double x = c.x, y = c.y, z = zCount > 0 ? zSum / zCount : host.gridHeight();
+        if (single != null) {
+            single.transform.update(1);
+            Vector3f t = single.transform.getTranslation();
+            x = t.x;
+            y = t.y;
+            z = t.z;
+        } else if (s.tiles) {
+            // as the editor turns a selection with tiles: around a corner or the middle of a tile, so they land on the grid
+            double rx = Math.round(x), ry = Math.round(y), fx = Math.floor(x) + 0.5, fy = Math.floor(y) + 0.5;
+            if (Math.hypot(x - rx, y - ry) < Math.hypot(x - fx, y - fy)) {
+                x = rx;
+                y = ry;
+            } else {
+                x = fx;
+                y = fy;
+            }
+        }
+        s.pivot = v(x, y, z);
+        return s;
+    }
+
+    // ---- the handles ----
+
+    private enum Kind { AXIS, PLANE, RING, CUBE, CENTER }
+
+    private static final class Handle {
+        final Kind kind;
+        /** The axis (AXIS, RING, CUBE), or the axis that is left out (PLANE: the plane's normal). */
+        final int axis;
+        /** The axes of a plane, in the order of its sides. */
+        final int a, b;
+
+        Handle(Kind kind, int axis, int a, int b) {
+            this.kind = kind;
+            this.axis = axis;
+            this.a = a;
+            this.b = b;
+        }
+
+        String id() {
+            return kind + ":" + axis;
+        }
+    }
+
+    /** Everything about one frame: where the gizmo is, how big, and the handles. */
+    private static final class Frame {
+        View view;
+        double[] pivot;
+        double size;
+        Selected sel;
+        List<Handle> handles = new ArrayList<>();
+    }
+
+    private volatile Frame frame;
+    private Handle hover;
+
+    private static final double ARM_PIXELS = 96, PICK_PIXELS = 9;
+
+    private Frame frame(Selected sel, double[] pivotNow) {
+        View vw = view();
+        if (vw == null) return null;
+        Frame f = new Frame();
+        f.view = vw;
+        f.sel = sel;
+        f.pivot = pivotNow;
+        if (vw.depth(pivotNow) < 0.2 && !vw.ortho) return null; // behind the camera
+        f.size = ARM_PIXELS * vw.pixel(pivotNow);
+        if (mode == Mode.MOVE) {
+            for (int i = 0; i < 3; i++) f.handles.add(new Handle(Kind.AXIS, i, 0, 0));
+            f.handles.add(new Handle(Kind.PLANE, 2, 0, 1));
+            f.handles.add(new Handle(Kind.PLANE, 1, 0, 2));
+            f.handles.add(new Handle(Kind.PLANE, 0, 1, 2));
+        } else if (mode == Mode.ROTATE) {
+            for (int i = 0; i < 3; i++) {
+                if (sel.tiles && i != 2) continue; // tiles only turn around the vertical axis
+                f.handles.add(new Handle(Kind.RING, i, 0, 0));
+            }
+        } else if (sel.scalable) {
+            f.handles.add(new Handle(Kind.CENTER, -1, 0, 0));
+            for (int i = 0; i < 3; i++) f.handles.add(new Handle(Kind.CUBE, i, 0, 0));
+        }
+        return f;
+    }
+
+    private static final int RING_SEGMENTS = 64;
+
+    private static double[][] ringPoints(double[] pivot, int axis, double radius) {
+        double[] u = AXES[axis], w1 = AXES[(axis + 1) % 3], w2 = AXES[(axis + 2) % 3];
+        double[][] pts = new double[RING_SEGMENTS + 1][];
+        for (int i = 0; i <= RING_SEGMENTS; i++) {
+            double a = 2 * Math.PI * i / RING_SEGMENTS;
+            pts[i] = add(pivot, add(mul(w1, Math.cos(a) * radius), mul(w2, Math.sin(a) * radius)));
+        }
+        return pts;
+    }
+
+    /** How near the mouse ray is to a handle, in the picking distance (below 1 is a hit); a big number when it is far. */
+    private double score(Frame f, Handle h, double[] o, double[] d) {
+        double L = f.size;
+        double tol = PICK_PIXELS;
+        double[] out = new double[2];
+        switch (h.kind) {
+            case AXIS: {
+                double[] a = add(f.pivot, mul(AXES[h.axis], 0.12 * L)), b = add(f.pivot, mul(AXES[h.axis], L));
+                double dist = rayToSegment(o, d, a, b, out);
+                return dist / (tol * f.view.pixel(add(a, mul(sub(b, a), out[0]))));
+            }
+            case PLANE: {
+                double[] n = AXES[h.axis];
+                double[] hit = rayToPlane(o, d, f.pivot, n);
+                if (hit == null) return 1e9;
+                double[] r = sub(hit, f.pivot);
+                double pa = dot(r, AXES[h.a]) / L, pb = dot(r, AXES[h.b]) / L;
+                return pa >= 0.28 && pa <= 0.55 && pb >= 0.28 && pb <= 0.55 ? 0.97 : 1e9;
+            }
+            case RING: {
+                double[][] pts = ringPoints(f.pivot, h.axis, 0.82 * L);
+                double best = 1e9;
+                double[] toEye = f.view.ortho ? mul(f.view.forward, -1) : unit(sub(f.view.eye, f.pivot));
+                for (int i = 0; i < RING_SEGMENTS; i++) {
+                    // only the half that faces the eye can be taken (the other half is behind the selection)
+                    double[] mid = mul(add(pts[i], pts[i + 1]), 0.5);
+                    if (dot(sub(mid, f.pivot), toEye) < -0.05 * L) continue;
+                    double dist = rayToSegment(o, d, pts[i], pts[i + 1], out);
+                    double sc = dist / (tol * f.view.pixel(mid));
+                    if (sc < best) best = sc;
+                }
+                return best;
+            }
+            case CUBE: {
+                double[] a = f.pivot, b = add(f.pivot, mul(AXES[h.axis], 0.9 * L));
+                double dist = rayToSegment(o, d, a, b, out);
+                double[] near = add(a, mul(sub(b, a), out[0]));
+                double sc = dist / (tol * f.view.pixel(near));
+                // the cube at the end is bigger to take than the line
+                double dc = rayToSegment(o, d, b, b, out) / (Math.max(tol * f.view.pixel(b), 0.09 * L));
+                return Math.min(sc, dc);
+            }
+            default: { // CENTER
+                double dc = rayToSegment(o, d, f.pivot, f.pivot, out) / Math.max(tol * f.view.pixel(f.pivot), 0.1 * L);
+                return dc * 0.9; // it is under the lines: it wins where it is
+            }
+        }
+    }
+
+    private Handle pick(Frame f, double[] o, double[] d) {
+        Handle best = null;
+        double bestScore = 1.0;
+        for (Handle h : f.handles) {
+            double sc = score(f, h, o, d);
+            if (sc < bestScore) {
+                bestScore = sc;
+                best = h;
+            }
+        }
+        return best;
+    }
+
+    private Handle pickAt(int x, int y) {
+        Frame f = frame;
+        if (f == null) return null;
+        double[] o = new double[3], d = new double[3];
+        if (!host.pick(x, y, o, d)) return null;
+        return pick(f, o, unit(d));
+    }
+
+    // ---- what the editor asks ----
+
+    /** Whether the press at the mouse is for the gizmo (a handle is under it, or one is being dragged): the tool must leave it alone. */
+    boolean claims(MouseEvent e) {
+        if (dragging) return e.getButton() == dragButton;
+        if (!enabled || e.getID() != MouseEvent.MOUSE_PRESSED || frame == null || !host.active()) return false;
+        return pickAt(e.getX(), e.getY()) != null;
+    }
+
+    private long lastDrag;
+
+    /** A click that ends a drag of the gizmo (a double click on a handle is not a click on what is under it). */
+    boolean justDragged() {
+        return System.currentTimeMillis() - lastDrag < 600;
+    }
+
+    // ---- dragging ----
+
+    private boolean dragging;
+    private int dragButton;
+    private Handle grabbed;
+    private double[] pivot0;
+    private TudeySceneModel.Entry[] original;
+    private Object[] keys;
+    private boolean anyTile;
+    private Object dragScene;
+    private double startT, startAngle, lastAngle, totalAngle;
+    private double[] startHit;
+    private int startX, startY;
+    private double[] lastDelta;
+    private double lastScale = 1;
+    /** The axis (0 = X, 1 = Y) the drag of a cube stretches the areas along, or -1 when it makes everything bigger the same on all sides. */
+    private int stretchAxis = -1;
+    private Transform3D lastTransform;
+    private int liveCount;
+    private Selected dragSelected;
+    private boolean previewing;
+
+    /** The editor's own wish for what this click means is asked by the caller; this is told when it is the main one. */
+    void press(MouseEvent e) {
+        if (dragging || !enabled || frame == null || !host.active()) return;
+        Handle h = pickAt(e.getX(), e.getY());
+        if (h == null) return;
+        TudeySceneModel.Entry[] sel = host.selection();
+        if (sel.length == 0) return;
+        Selected s = selected(sel);
+        dragSelected = s;
+        double[] o = new double[3], d = new double[3];
+        if (!host.pick(e.getX(), e.getY(), o, d)) return;
+        d = unit(d);
+        grabbed = h;
+        pivot0 = s.pivot.clone();
+        original = new TudeySceneModel.Entry[sel.length];
+        keys = new Object[sel.length];
+        anyTile = false;
+        for (int i = 0; i < sel.length; i++) {
+            original[i] = (TudeySceneModel.Entry) sel[i].clone();
+            keys[i] = sel[i].getKey();
+            anyTile |= sel[i] instanceof TudeySceneModel.TileEntry;
+        }
+        dragScene = host.scene();
+        startX = e.getX();
+        startY = e.getY();
+        lastDelta = v(0, 0, 0);
+        lastScale = 1;
+        stretchAxis = h.kind == Kind.CUBE && h.axis < 2 && s.areas ? h.axis : -1;
+        totalAngle = 0;
+        lastTransform = null;
+        liveCount = 0;
+        switch (h.kind) {
+            case AXIS:
+                startT = rayToLine(o, d, pivot0, AXES[h.axis]);
+                if (Double.isNaN(startT)) startT = 0;
+                break;
+            case PLANE:
+                startHit = rayToPlane(o, d, pivot0, AXES[h.axis]);
+                if (startHit == null) return;
+                break;
+            case RING: {
+                double[] hit = rayToPlane(o, d, pivot0, AXES[h.axis]);
+                if (hit == null) return;
+                startAngle = lastAngle = angleOf(h.axis, sub(hit, pivot0));
+                startHit = hit;
+                break;
+            }
+            case CUBE:
+                if (stretchAxis >= 0) {
+                    startT = rayToLine(o, d, pivot0, AXES[h.axis]);
+                    if (Double.isNaN(startT)) startT = 0;
+                }
+                break;
+            default:
+                break;
+        }
+        dragging = true;
+        dragButton = e.getButton();
+        host.newStep();
+    }
+
+    private static double angleOf(int axis, double[] r) {
+        return Math.atan2(dot(r, AXES[(axis + 2) % 3]), dot(r, AXES[(axis + 1) % 3]));
+    }
+
+    private static double wrap(double a) {
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
+    }
+
+    private static double snap(double value, double step, boolean free) {
+        return free || step <= 0 ? value : Math.round(value / step) * step;
+    }
+
+    /** The step of the grid along the ground and up (a whole tile, or the editor's raise and lower step, when tiles are in it). */
+    private double groundStep() {
+        return anyTile ? 1.0 : 0.5;
+    }
+
+    private static double upStep() {
+        return com.threerings.tudey.util.TudeySceneMetrics.getTileZ(1);
+    }
+
+    /** The transform the drag has made so far: from the mouse now (null when it cannot be told: the ray is parallel to what is dragged). */
+    private Transform3D transformAt(MouseEvent e) {
+        boolean free = e.isShiftDown();
+        double[] o = new double[3], d = new double[3];
+        if (!host.pick(e.getX(), e.getY(), o, d)) return lastTransform;
+        d = unit(d);
+        Handle h = grabbed;
+        switch (h.kind) {
+            case AXIS: {
+                double t = rayToLine(o, d, pivot0, AXES[h.axis]);
+                if (Double.isNaN(t)) return lastTransform;
+                double step = h.axis == 2 ? upStep() : groundStep();
+                double delta = snap(t - startT, step, free);
+                lastDelta = mul(AXES[h.axis], delta);
+                break;
+            }
+            case PLANE: {
+                double[] hit = rayToPlane(o, d, pivot0, AXES[h.axis]);
+                if (hit == null) return lastTransform;
+                double[] r = sub(hit, startHit);
+                double da = snap(dot(r, AXES[h.a]), h.a == 2 ? upStep() : groundStep(), free);
+                double db = snap(dot(r, AXES[h.b]), h.b == 2 ? upStep() : groundStep(), free);
+                lastDelta = add(mul(AXES[h.a], da), mul(AXES[h.b], db));
+                break;
+            }
+            case RING: {
+                double[] hit = rayToPlane(o, d, pivot0, AXES[h.axis]);
+                if (hit == null) return lastTransform;
+                double[] r = sub(hit, pivot0);
+                if (len(r) < 1e-6) return lastTransform;
+                double a = angleOf(h.axis, r);
+                totalAngle += wrap(a - lastAngle);
+                lastAngle = a;
+                double step = anyTile ? Math.PI / 2 : Math.toRadians(15);
+                lastScale = 1;
+                double ang = snap(totalAngle, step, free && !anyTile);
+                lastDelta = v(ang, 0, 0);
+                break;
+            }
+            default: { // CUBE, CENTER: the further the mouse goes right and up, the bigger
+                if (stretchAxis >= 0) {
+                    // the X and Y cubes, with areas selected: the cube is pulled along its line, and the areas get longer or shorter along that axis only
+                    double t = rayToLine(o, d, pivot0, AXES[h.axis]);
+                    if (Double.isNaN(t)) return lastTransform;
+                    double f = 1 + (t - startT) / Math.max(Math.abs(startT), 1.0);
+                    f = Math.max(0.01, Math.min(100, f));
+                    if (!free) f = Math.max(0.05, Math.round(f * 20) / 20.0);
+                    lastScale = f;
+                    break;
+                }
+                double dx = e.getX() - startX, dy = e.getY() - startY;
+                double f = Math.exp((dx - dy) * 0.006);
+                f = Math.max(0.01, Math.min(100, f));
+                if (!free) f = Math.max(0.05, Math.round(f * 20) / 20.0);
+                lastScale = f;
+                break;
+            }
+        }
+        lastTransform = build();
+        return lastTransform;
+    }
+
+    /** The transform of the drag as it stands: from lastDelta, lastScale and the handle. */
+    private Transform3D build() {
+        Handle h = grabbed;
+        switch (h.kind) {
+            case AXIS:
+            case PLANE:
+                return new Transform3D(new Vector3f((float) lastDelta[0], (float) lastDelta[1], (float) lastDelta[2]), new Quaternion(), 1f);
+            case RING: {
+                double ang = lastDelta[0];
+                double[] u = AXES[h.axis];
+                Quaternion q = new Quaternion().fromAngleAxis((float) ang, new Vector3f((float) u[0], (float) u[1], (float) u[2]));
+                double[] t = sub(pivot0, rotate(pivot0, u, ang));
+                return new Transform3D(new Vector3f((float) t[0], (float) t[1], (float) t[2]), q, 1f);
+            }
+            default: {
+                double s = lastScale;
+                double[] t = mul(pivot0, 1 - s);
+                return new Transform3D(new Vector3f((float) t[0], (float) t[1], (float) t[2]), new Quaternion(), (float) s);
+            }
+        }
+    }
+
+    /** The entries as the transform makes them. Tiles are left out unless asked for (they move at the end). */
+    private TudeySceneModel.Entry[] transformed(ConfigManager cm, TudeySceneModel.Entry[] original, Transform3D t, boolean tiles, boolean scale) {
+        return transformed(cm, original, t, tiles, scale, scale ? stretchAxis : -1, lastScale, pivot0);
+    }
+
+    /** As above; with an axis (0 or 1) the areas are stretched by the factor along that axis from the pivot, the rest is made bigger all round. */
+    static TudeySceneModel.Entry[] transformed(ConfigManager cm, TudeySceneModel.Entry[] original, Transform3D t, boolean tiles, boolean scale, int stretch, double factor, double[] pivot) {
+        List<TudeySceneModel.Entry> out = new ArrayList<>();
+        for (TudeySceneModel.Entry e : original) {
+            boolean tile = e instanceof TudeySceneModel.TileEntry;
+            if (tile && !tiles) continue;
+            if (tile && scale) continue; // a tile has no size to change
+            TudeySceneModel.Entry c = (TudeySceneModel.Entry) e.clone();
+            if (stretch >= 0 && c instanceof TudeySceneModel.AreaEntry) {
+                for (TudeySceneModel.Vertex v : ((TudeySceneModel.AreaEntry) c).vertices) {
+                    if (stretch == 0) v.x = (float) (pivot[0] + (v.x - pivot[0]) * factor);
+                    else v.y = (float) (pivot[1] + (v.y - pivot[1]) * factor);
+                }
+                out.add(c);
+                continue;
+            }
+            c.transform(cm, new Transform3D(t));
+            out.add(c);
+        }
+        return out.toArray(new TudeySceneModel.Entry[0]);
+    }
+
+    private void apply(MouseEvent e, boolean last) {
+        Transform3D t = transformAt(e);
+        if (t == null) return;
+        boolean scale = grabbed.kind == Kind.CUBE || grabbed.kind == Kind.CENTER;
+        ConfigManager cm = host.config();
+        boolean still = grabbed.kind == Kind.RING ? lastDelta[0] == 0 : scale ? lastScale == 1 : lastDelta[0] == 0 && lastDelta[1] == 0 && lastDelta[2] == 0;
+        if (still && liveCount == 0) {
+            if (previewing) {
+                // back where it started: the tiles are put back as they were
+                previewing = false;
+                host.clearPreview();
+            }
+            say(t);
+            return; // nothing has moved (a click on a handle): no step of Undo for it
+        }
+        TudeySceneModel.Entry[] live = transformed(cm, original, t, false, scale);
+        if (anyTile && !scale) {
+            // tiles that stay on their square (turned, raised) are updated as they change; when any changes square the tiles are shown in their new
+            // places by taking them from the scene and laying them again (nothing is kept of it until the button is let go)
+            TudeySceneModel.Entry[] tiles = tilesOf(transformed(cm, original, t, true, scale));
+            List<Object> oldKeys = new ArrayList<>();
+            boolean sameSquares = true;
+            for (int i = 0, k = 0; i < original.length; i++) {
+                if (!(original[i] instanceof TudeySceneModel.TileEntry)) continue;
+                oldKeys.add(keys[i]);
+                if (!tiles[k++].getKey().equals(keys[i])) sameSquares = false;
+            }
+            if (sameSquares && !previewing) {
+                List<TudeySceneModel.Entry> inPlace = new ArrayList<>(Arrays.asList(live));
+                inPlace.addAll(Arrays.asList(tiles));
+                live = inPlace.toArray(new TudeySceneModel.Entry[0]);
+            } else if (!last) {
+                host.previewTiles(oldKeys.toArray(), tiles);
+                previewing = true;
+            }
+        }
+        if (live.length > 0) {
+            host.update(live);
+            liveCount++;
+        }
+        if (last && anyTile && !(still && liveCount == 0)) {
+            TudeySceneModel.Entry[] tiles = tilesOf(transformed(cm, original, t, true, scale));
+            List<Object> oldKeys = new ArrayList<>();
+            List<TudeySceneModel.Entry> moved = new ArrayList<>();
+            for (int i = 0, k = 0; i < original.length; i++) {
+                if (!(original[i] instanceof TudeySceneModel.TileEntry)) continue;
+                if (scale) continue;
+                oldKeys.add(keys[i]);
+                moved.add(tiles[k++]);
+            }
+            previewing = false;
+            if (!moved.isEmpty()) host.moveTiles(oldKeys.toArray(), moved.toArray(new TudeySceneModel.Entry[0]));
+        }
+        say(t);
+    }
+
+    private static TudeySceneModel.Entry[] tilesOf(TudeySceneModel.Entry[] all) {
+        List<TudeySceneModel.Entry> r = new ArrayList<>();
+        for (TudeySceneModel.Entry e : all) if (e instanceof TudeySceneModel.TileEntry) r.add(e);
+        return r.toArray(new TudeySceneModel.Entry[0]);
+    }
+
+    private void say(Transform3D t) {
+        Handle h = grabbed;
+        String s;
+        switch (h.kind) {
+            case AXIS:
+            case PLANE:
+                s = String.format("Move  X %+.2f  Y %+.2f  Z %+.2f", lastDelta[0], lastDelta[1], lastDelta[2]);
+                break;
+            case RING:
+                s = String.format("Rotate %s  %+.1f\u00b0", AXIS_NAME[h.axis], Math.toDegrees(lastDelta[0]));
+                break;
+            default:
+                s = stretchAxis >= 0 ? String.format("Stretch %s  \u00d7%.2f", AXIS_NAME[stretchAxis], lastScale) : String.format("Scale  \u00d7%.2f", lastScale);
+                break;
+        }
+        said(s);
+    }
+
+    private void cancel() {
+        if (previewing) {
+            previewing = false;
+            try {
+                host.clearPreview();
+            } catch (RuntimeException e) {
+                System.err.println("[editor] could not clear the preview of the gizmo: " + e);
+            }
+        }
+        dragSelected = null;
+        dragging = false;
+        grabbed = null;
+        original = null;
+        keys = null;
+        said(null);
+    }
+
+    @Override
+    public void mousePressed(MouseEvent e) {
+        press(e);
+    }
+
+    @Override
+    public void mouseDragged(MouseEvent e) {
+        if (!dragging) return;
+        if (host.scene() != dragScene) {
+            cancel();
+            return;
+        }
+        apply(e, false);
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+        if (!dragging || e.getButton() != dragButton) return;
+        try {
+            if (host.scene() == dragScene) {
+                apply(e, true);
+            }
+        } finally {
+            lastDrag = System.currentTimeMillis();
+            cancel();
+        }
+    }
+
+    @Override
+    public void mouseMoved(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseClicked(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseEntered(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseExited(MouseEvent e) {
+    }
+
+    // ---- drawing ----
+
+    /** What is drawn, as lists of numbers (kept apart from the game's classes). */
+    private static final class Prims {
+        final List<float[]> lines = new ArrayList<>(); // r g b a width then x y z ...
+        final List<float[]> tris = new ArrayList<>(); // r g b a then x y z ... (triangles)
+        float baseZ;
+
+        void line(float[] c, float width, double[]... pts) {
+            float[] a = new float[5 + pts.length * 3];
+            System.arraycopy(c, 0, a, 0, 4);
+            a[4] = width;
+            for (int i = 0; i < pts.length; i++) {
+                a[5 + i * 3] = (float) pts[i][0];
+                a[6 + i * 3] = (float) pts[i][1];
+                a[7 + i * 3] = (float) pts[i][2] - baseZ;
+            }
+            lines.add(a);
+        }
+
+        void tri(float[] c, double[]... pts) {
+            float[] a = new float[4 + pts.length * 3];
+            System.arraycopy(c, 0, a, 0, 4);
+            for (int i = 0; i < pts.length; i++) {
+                a[4 + i * 3] = (float) pts[i][0];
+                a[5 + i * 3] = (float) pts[i][1];
+                a[6 + i * 3] = (float) pts[i][2] - baseZ;
+            }
+            tris.add(a);
+        }
+    }
+
+    private static final float[][] AXIS_COLOR = {{0.92f, 0.25f, 0.25f, 1f}, {0.40f, 0.80f, 0.25f, 1f}, {0.25f, 0.50f, 0.95f, 1f}};
+    private static final float[] HOT = {1f, 0.87f, 0.24f, 1f};
+    private static final float[] WHITE = {0.92f, 0.92f, 0.92f, 1f};
+
+    private static float[] alpha(float[] c, float a) {
+        return new float[] {c[0], c[1], c[2], a};
+    }
+
+    private float[] colour(Handle h, int axis) {
+        boolean hot = grabbed != null ? h == grabbed : h == hover;
+        return hot ? HOT : AXIS_COLOR[axis];
+    }
+
+    /** A cone from the base point to the tip (a fan of triangles around the axis). */
+    private static void cone(Prims p, float[] c, double[] base, double[] tip, double radius, int axis) {
+        double[] u = unit(sub(tip, base)), w1 = AXES[(axis + 1) % 3], w2 = AXES[(axis + 2) % 3];
+        int n = 12;
+        for (int i = 0; i < n; i++) {
+            double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
+            double[] p0 = add(base, add(mul(w1, Math.cos(a0) * radius), mul(w2, Math.sin(a0) * radius)));
+            double[] p1 = add(base, add(mul(w1, Math.cos(a1) * radius), mul(w2, Math.sin(a1) * radius)));
+            p.tri(c, p0, p1, tip);
+            p.tri(c, p1, p0, base);
+        }
+    }
+
+    private static void cube(Prims p, float[] c, double[] centre, double half) {
+        double[][] k = new double[8][];
+        for (int i = 0; i < 8; i++) {
+            k[i] = add(centre, v(((i & 1) == 0 ? -1 : 1) * half, ((i & 2) == 0 ? -1 : 1) * half, ((i & 4) == 0 ? -1 : 1) * half));
+        }
+        int[][] faces = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+        for (int[] f : faces) {
+            p.tri(c, k[f[0]], k[f[1]], k[f[2]]);
+            p.tri(c, k[f[0]], k[f[2]], k[f[3]]);
+        }
+    }
+
+    private Prims build(Frame f, double[] centre) {
+        Prims p = new Prims();
+        p.baseZ = (float) centre[2];
+        double L = f.size;
+        boolean busy = grabbed != null;
+        for (Handle h : f.handles) {
+            if (busy && h != grabbed) continue;
+            switch (h.kind) {
+                case AXIS: {
+                    float[] c = colour(h, h.axis);
+                    double[] a = add(centre, mul(AXES[h.axis], 0.12 * L)), tipBase = add(centre, mul(AXES[h.axis], 0.8 * L)), tip = add(centre, mul(AXES[h.axis], L));
+                    p.line(c, 3f, a, tipBase);
+                    cone(p, c, tipBase, tip, 0.065 * L, h.axis);
+                    break;
+                }
+                case PLANE: {
+                    float[] c = colour(h, h.axis);
+                    double[] ua = AXES[h.a], ub = AXES[h.b];
+                    double[] p0 = add(centre, add(mul(ua, 0.28 * L), mul(ub, 0.28 * L))), p1 = add(centre, add(mul(ua, 0.55 * L), mul(ub, 0.28 * L)));
+                    double[] p2 = add(centre, add(mul(ua, 0.55 * L), mul(ub, 0.55 * L))), p3 = add(centre, add(mul(ua, 0.28 * L), mul(ub, 0.55 * L)));
+                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    float[] fill = alpha(c, hot ? 0.55f : 0.30f);
+                    p.tri(fill, p0, p1, p2);
+                    p.tri(fill, p0, p2, p3);
+                    p.line(alpha(c, 1f), 2f, p0, p1, p2, p3, p0);
+                    break;
+                }
+                case RING: {
+                    float[] c = colour(h, h.axis);
+                    double[][] pts = ringPoints(centre, h.axis, 0.82 * L);
+                    double[] toEye = f.view.ortho ? mul(f.view.forward, -1) : unit(sub(f.view.eye, centre));
+                    // the half facing the eye whole, the half behind it faint
+                    List<double[]> run = new ArrayList<>();
+                    boolean front = true;
+                    for (int i = 0; i <= RING_SEGMENTS; i++) {
+                        boolean fr = dot(sub(pts[i], centre), toEye) >= 0;
+                        if (i > 0 && fr != front) {
+                            run.add(pts[i]);
+                            p.line(front ? c : alpha(c, 0.28f), front ? 3f : 1.5f, run.toArray(new double[0][]));
+                            run.clear();
+                        }
+                        front = fr;
+                        run.add(pts[i]);
+                    }
+                    if (run.size() > 1) p.line(front ? c : alpha(c, 0.28f), front ? 3f : 1.5f, run.toArray(new double[0][]));
+                    if (grabbed == h) {
+                        // the angle turned: the line it began at, and the line it is at
+                        double[] u = AXES[h.axis], w1 = AXES[(h.axis + 1) % 3], w2 = AXES[(h.axis + 2) % 3];
+                        double a0 = startAngle, a1 = startAngle + lastDelta[0];
+                        double[] r0 = add(centre, add(mul(w1, Math.cos(a0) * 0.82 * L), mul(w2, Math.sin(a0) * 0.82 * L)));
+                        double[] r1 = add(centre, add(mul(w1, Math.cos(a1) * 0.82 * L), mul(w2, Math.sin(a1) * 0.82 * L)));
+                        p.line(alpha(WHITE, 0.6f), 1.5f, centre, r0);
+                        p.line(HOT, 2.5f, centre, r1);
+                        int steps = Math.max(2, (int) Math.ceil(Math.abs(lastDelta[0]) / (Math.PI / 24)));
+                        for (int i = 0; i < steps; i++) {
+                            double b0 = a0 + lastDelta[0] * i / steps, b1 = a0 + lastDelta[0] * (i + 1) / steps;
+                            double[] q0 = add(centre, add(mul(w1, Math.cos(b0) * 0.82 * L), mul(w2, Math.sin(b0) * 0.82 * L)));
+                            double[] q1 = add(centre, add(mul(w1, Math.cos(b1) * 0.82 * L), mul(w2, Math.sin(b1) * 0.82 * L)));
+                            p.tri(alpha(HOT, 0.28f), centre, q0, q1);
+                        }
+                    }
+                    break;
+                }
+                case CUBE: {
+                    float[] c = colour(h, h.axis);
+                    double[] end = add(centre, mul(AXES[h.axis], 0.9 * L));
+                    p.line(c, 2.5f, centre, end);
+                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    cube(p, hot ? HOT : WHITE, end, 0.07 * L);
+                    break;
+                }
+                default: {
+                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    cube(p, hot ? HOT : WHITE, centre, 0.09 * L);
+                    break;
+                }
+            }
+        }
+        return p;
+    }
+
+    private static final int GL_ENABLE_BIT = 0x2000, GL_LINE_BIT = 4, GL_COLOR_BUFFER_BIT = 0x4000, GL_DEPTH_TEST = 0xB71, GL_LIGHTING = 0xB50,
+            GL_TEXTURE_2D = 0xDE1, GL_CULL_FACE = 0xB44, GL_BLEND = 0xBE2, GL_SRC_ALPHA = 0x302, GL_ONE_MINUS_SRC_ALPHA = 0x303, GL_TRIANGLES = 4,
+            GL_LINE_STRIP = 3, GL_CURRENT_BIT = 1, GL_DEPTH_BUFFER_BIT = 0x100, GL_STENCIL_TEST = 0xB90, GL_SCISSOR_TEST = 0xC11, GL_ALPHA_TEST = 0xBC0, GL_POLYGON_OFFSET_FILL = 0x8037;
+    private static final Map<String, java.lang.reflect.Method> GL_CALLS = new java.util.HashMap<>();
+
+    /** A call of GL11 that the build stub lacks (looked up once); what it returns, or null. */
+    private static Object gl(String name, Object... args) {
+        return glIn("org.lwjgl.opengl.GL11", name, args);
+    }
+
+    private static boolean fits(java.lang.reflect.Method m, Object[] args) {
+        Class<?>[] t = m.getParameterTypes();
+        if (t.length != args.length) return false;
+        for (int i = 0; i < t.length; i++) {
+            Class<?> a = args[i].getClass();
+            if (t[i].isPrimitive()) {
+                if (t[i] == int.class ? a != Integer.class : t[i] == float.class ? a != Float.class : t[i] == double.class ? a != Double.class
+                        : t[i] == boolean.class ? a != Boolean.class : true) return false;
+            } else if (!t[i].isAssignableFrom(a)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Object glIn(String type, String name, Object... args) {
+        try {
+            String key = type + "#" + name + "/" + args.length;
+            java.lang.reflect.Method m = GL_CALLS.get(key);
+            if (m == null) {
+                for (java.lang.reflect.Method c : Class.forName(type).getMethods()) if (c.getName().equals(name) && fits(c, args)) m = c;
+                if (m == null) return null;
+                GL_CALLS.put(key, m);
+            }
+            return m.invoke(null, args);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null; // a missing call only costs the look of the gizmo
+        }
+    }
+
+    /** Called on every frame the editor draws (after the scene). */
+    void composite() {
+        Frame f = null;
+        try {
+            if (enabled && host.active()) {
+                TudeySceneModel.Entry[] sel = dragging && original != null ? original : host.selection();
+                if (sel.length > 0) {
+                    Selected s = dragging && dragSelected != null ? dragSelected : selected(sel);
+                    double[] centre = s.pivot;
+                    if (dragging && lastTransform != null) {
+                        // while it is dragged, a move carries the gizmo along; a turn or a resize leaves it where it is
+                        if (grabbed.kind == Kind.AXIS || grabbed.kind == Kind.PLANE) centre = add(pivot0, lastDelta);
+                        else centre = pivot0;
+                    } else if (dragging) {
+                        centre = pivot0;
+                    }
+                    f = frame(s, centre);
+                    if (f != null && !dragging) {
+                        int[] m = host.mouse();
+                        hover = null;
+                        if (m != null) {
+                            double[] o = new double[3], d = new double[3];
+                            if (host.pick(m[0], m[1], o, d)) hover = pick(f, o, unit(d));
+                        }
+                    }
+                    if (f != null) {
+                        frame = f;
+                        pending = build(f, centre);
+                        pendingView = f.view;
+                    }
+                }
+            }
+        } catch (RuntimeException ex) {
+            System.err.println("[editor] could not draw the gizmo: " + ex);
+            f = null;
+        }
+        if (f == null) {
+            frame = null;
+            hover = null;
+            pending = null;
+        }
+    }
+
+    private Prims pending;
+    private View pendingView;
+
+    /** Where a point of the scene is in the view, in pixels of the canvas (y down); null when it is behind the eye. */
+    private static double[] screen(View v, double[] p) {
+        double[] c = sub(p, v.eye);
+        double x, y;
+        if (v.ortho) {
+            x = dot(c, v.right) / v.pixelSize;
+            y = dot(c, v.up) / v.pixelSize;
+        } else {
+            double z = dot(c, v.forward);
+            if (z < 0.05) return null;
+            x = dot(c, v.right) / z / v.pixelAngle;
+            y = dot(c, v.up) / z / v.pixelAngle;
+        }
+        return new double[] {v.w / 2.0 + x, v.h / 2.0 - y};
+    }
+
+    /**
+     * Draws the handles straight onto the finished picture, flat over everything, in pixels, with the drawing state set from nothing (the scene's own
+     * passes leave stencils, shaders and clips behind that cut them away). Called by the editor after it has drawn the scene.
+     */
+    void drawNow() {
+        Prims p = pending;
+        View v = pendingView;
+        if (p == null || v == null || !enabled) return;
+        int[] vp = new int[4];
+        Object savedProgram = null;
+        try {
+            gl("glGetIntegerv", 0xBA2, vp);
+            if (vp[2] <= 0 || vp[3] <= 0) return;
+            savedProgram = gl("glGetInteger", 0x8B8D);
+        } catch (RuntimeException e) {
+            return;
+        }
+        double k = vp[2] / (double) v.w, kh = vp[3] / (double) v.h;
+        GL11.glPushAttrib(0xFFFFF);
+        try {
+            gl("glMatrixMode", 0x1701);
+            gl("glPushMatrix");
+            gl("glLoadIdentity");
+            gl("glOrtho", 0.0, (double) vp[2], 0.0, (double) vp[3], -1.0, 1.0);
+            gl("glMatrixMode", 0x1700);
+            gl("glPushMatrix");
+            gl("glLoadIdentity");
+            glIn("org.lwjgl.opengl.GL20", "glUseProgram", 0);
+            for (int cap : new int[] {GL_DEPTH_TEST, GL_LIGHTING, GL_TEXTURE_2D, GL_CULL_FACE, GL_STENCIL_TEST, GL_SCISSOR_TEST, GL_ALPHA_TEST, 0xB60, 0xBF1,
+                    0x3000, 0x3001, 0x3002, 0x3003, 0x3004, 0x3005, GL_POLYGON_OFFSET_FILL}) {
+                gl("glDisable", cap);
+            }
+            gl("glEnable", GL_BLEND);
+            gl("glBlendFunc", GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            gl("glPolygonMode", 0x408, 0x1B02);
+            gl("glColorMask", true, true, true, true);
+            gl("glDepthMask", false);
+            double off = p.baseZ;
+            GL11.glBegin(GL_TRIANGLES);
+            for (float[] t : p.tris) {
+                boolean ok = true;
+                float[] xy = new float[6];
+                for (int i = 0, j = 0; i < 3 && ok; i++) {
+                    double[] sp = screen(v, v(t[4 + i * 3], t[5 + i * 3], t[6 + i * 3] + off));
+                    if (sp == null) ok = false;
+                    else {
+                        xy[j++] = (float) (sp[0] * k);
+                        xy[j++] = (float) (vp[3] - sp[1] * kh);
+                    }
+                }
+                if (!ok) continue;
+                GL11.glColor4f(t[0], t[1], t[2], t[3]);
+                for (int i = 0; i < 3; i++) GL11.glVertex3f(xy[i * 2], xy[i * 2 + 1], 0f);
+            }
+            GL11.glEnd();
+            for (float[] l : p.lines) {
+                gl("glLineWidth", l[4]);
+                GL11.glColor4f(l[0], l[1], l[2], l[3]);
+                GL11.glBegin(GL_LINE_STRIP);
+                boolean open = false;
+                for (int i = 5; i + 2 < l.length; i += 3) {
+                    double[] sp = screen(v, v(l[i], l[i + 1], l[i + 2] + off));
+                    if (sp == null) {
+                        if (open) {
+                            GL11.glEnd();
+                            GL11.glBegin(GL_LINE_STRIP);
+                            open = false;
+                        }
+                        continue;
+                    }
+                    GL11.glVertex3f((float) (sp[0] * k), (float) (vp[3] - sp[1] * kh), 0f);
+                    open = true;
+                }
+                GL11.glEnd();
+            }
+        } finally {
+            gl("glMatrixMode", 0x1701);
+            gl("glPopMatrix");
+            gl("glMatrixMode", 0x1700);
+            gl("glPopMatrix");
+            GL11.glPopAttrib();
+            if (savedProgram instanceof Integer) glIn("org.lwjgl.opengl.GL20", "glUseProgram", savedProgram);
+        }
+    }
+
+    // ---- the panel in the tool ----
+
+    private final List<Runnable> refreshers = new ArrayList<>();
+    private final List<javax.swing.JLabel> labels = new ArrayList<>();
+
+    private void refresh() {
+        for (Runnable r : new ArrayList<>(refreshers)) r.run();
+    }
+
+    /** What the gizmo is doing, in the panels (null: nothing). */
+    private void said(String text) {
+        final String shownText = text == null ? " " : text;
+        Runnable r = () -> {
+            for (javax.swing.JLabel l : labels) l.setText(shownText);
+        };
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) r.run();
+        else javax.swing.SwingUtilities.invokeLater(r);
+    }
+
+    /** The options of the gizmo for a tool's panel: the box that turns it on, its three modes, and a line that says what a drag is doing. */
+    javax.swing.JPanel panel() {
+        final javax.swing.JCheckBox box = new javax.swing.JCheckBox("Gizmo");
+        box.setToolTipText("Handles on what is selected: move, turn and resize it by dragging (Shift: no snapping)");
+        box.setOpaque(false);
+        box.addActionListener(ev -> setEnabled(box.isSelected()));
+        final javax.swing.JPanel modes = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 3, 0));
+        modes.setOpaque(false);
+        final javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+        final List<javax.swing.JToggleButton> toggles = new ArrayList<>();
+        for (final Mode m : Mode.values()) {
+            javax.swing.JToggleButton b = new javax.swing.JToggleButton(m.label);
+            b.setToolTipText(m.tip);
+            b.setFocusable(false);
+            b.setMargin(new java.awt.Insets(1, 8, 1, 8));
+            b.addActionListener(ev -> setMode(m));
+            group.add(b);
+            modes.add(b);
+            toggles.add(b);
+        }
+        final javax.swing.JLabel status = new javax.swing.JLabel(" ");
+        status.setFont(status.getFont().deriveFont(status.getFont().getSize2D() - 1f));
+        labels.add(status);
+        Runnable sync = () -> {
+            box.setSelected(enabled);
+            for (int i = 0; i < toggles.size(); i++) {
+                toggles.get(i).setEnabled(enabled);
+                toggles.get(i).setSelected(Mode.values()[i] == mode);
+            }
+        };
+        refreshers.add(sync);
+        sync.run();
+        javax.swing.JPanel p = new javax.swing.JPanel();
+        p.setOpaque(false);
+        p.setLayout(new javax.swing.BoxLayout(p, javax.swing.BoxLayout.Y_AXIS));
+        for (javax.swing.JComponent c : new javax.swing.JComponent[] {box, modes, status}) {
+            c.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+            p.add(c);
+        }
+        p.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 4, 4));
+        return p;
+    }
+
+    /** For the checks: the handles of this frame, as the picking sees them. */
+    int handleCount() {
+        Frame f = frame;
+        return f == null ? 0 : f.handles.size();
+    }
+
+    /** For the checks: the name of the handle under the pixel, or null. */
+    String handleAt(int x, int y) {
+        Handle h = pickAt(x, y);
+        return h == null ? null : h.id();
+    }
+
+    /** For the checks: lays out one frame as {@link #composite} does, without drawing. */
+    boolean layoutOnly() {
+        try {
+            if (!(enabled && host.active())) {
+                frame = null;
+                return false;
+            }
+            TudeySceneModel.Entry[] sel = host.selection();
+            if (sel.length == 0) {
+                frame = null;
+                return false;
+            }
+            Selected s = selected(sel);
+            frame = frame(s, dragging ? pivot0 : s.pivot);
+            return frame != null;
+        } catch (RuntimeException ex) {
+            frame = null;
+            return false;
+        }
+    }
+
+    double[] pivotNow() {
+        Frame f = frame;
+        return f == null ? null : f.pivot;
+    }
+
+    double sizeNow() {
+        Frame f = frame;
+        return f == null ? 0 : f.size;
+    }
+}
