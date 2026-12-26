@@ -2,7 +2,7 @@ package dev.skmods.editor;
 
 /**
  * View > Hide Config Words: the editor labels a type by its outer class and its own name, "HandlerConfig / Signal", "ActionConfig / Compound",
- * "TudeySceneModel / Global". With the option on the first part is left out: "Signal", "Compound", "Global".
+ * "TudeySceneModel / Global". With the option on (the default) the first part is left out: "Signal", "Compound", "Global".
  *
  * <p>The game's label method ({@code BasePropertyEditor.getLabel(Class)}) hands its text to {@link #label} before returning it. Nothing here
  * knows the names of the config classes: any word of the label that looks like a class name (letters and digits, at least two capitals) followed by
@@ -20,9 +20,9 @@ public final class ConfigWords {
     public static boolean hidden() {
         if (hidden == null) {
             try {
-                hidden = ModConfig.settings().getBoolean("hideConfigWords", false);
+                hidden = ModConfig.settings().getBoolean("hideConfigWords", true);
             } catch (RuntimeException e) {
-                hidden = false;
+                hidden = true;
             }
         }
         return hidden;
