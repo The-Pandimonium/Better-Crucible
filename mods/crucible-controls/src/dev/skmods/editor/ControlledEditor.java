@@ -213,6 +213,76 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         }
     }
 
+    // ---- layers: Move up / Move down ----
+
+    private javax.swing.JButton moveUp;
+    private javax.swing.JButton moveDown;
+
+    /**
+     * Two buttons (an arrow up and an arrow down) in the row above the list, after the "-": they move the selected layer up or down the list (the base
+     * layer stays the first). When the row is not what is expected they go under Ignore layers instead.
+     */
+    private void addMoveButtons() {
+        moveUp = LayerRow.arrow(true, "Move the selected layer up the list (what is on it goes with it; Undo takes it back)");
+        moveUp.addActionListener(ev -> moveSelectedLayer(-1));
+        moveDown = LayerRow.arrow(false, "Move the selected layer down the list (what is on it goes with it; Undo takes it back)");
+        moveDown.addActionListener(ev -> moveSelectedLayer(1));
+        if (!LayerRow.install(_layers, moveUp, moveDown)) {
+            javax.swing.JPanel row = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
+            row.setOpaque(false);
+            row.add(moveUp);
+            row.add(moveDown);
+            _layers.add(row, com.samskivert.swing.GroupLayout.FIXED, 2);
+        }
+        _layers.revalidate();
+        javax.swing.JTable table = LayerTable.find(_layers);
+        if (table != null) {
+            table.getSelectionModel().addListSelectionListener(ev -> updateMoveButtons());
+            table.getModel().addTableModelListener(ev -> updateMoveButtons());
+        }
+        updateMoveButtons();
+    }
+
+    /** The buttons work for a layer that is not the base one and has room to go that way. */
+    private void updateMoveButtons() {
+        if (moveUp == null || _layers == null) return;
+        int sel = _layers.getSelectedLayer();
+        int n = _scene == null ? 0 : _scene.getLayers().size();
+        boolean up = sel >= 2 && sel < n;
+        boolean down = sel >= 1 && sel < n - 1;
+        if (moveUp.isEnabled() != up) moveUp.setEnabled(up);
+        if (moveDown.isEnabled() != down) moveDown.setEnabled(down);
+    }
+
+    /** The selected layer one place up (-1) or down (+1): one step of Undo, which nothing before it in the list is lost for. */
+    private void moveSelectedLayer(int delta) {
+        if (_layers == null || _scene == null) return;
+        int from = _layers.getSelectedLayer();
+        moveLayer(from, from + delta);
+    }
+
+    /** A layer put in another place (one or more away): one step of Undo however far it goes. */
+    private void moveLayer(int from, int to) {
+        if (_layers == null || _scene == null) return;
+        if (!LayerMover.canSwap(_scene, from, to)) return;
+        pendingLayer = -1; // a layer chosen before a stroke (see keepLayer) is a number that is not the same layer any more
+        if (layerBack != null) layerBack.stop();
+        com.threerings.tudey.data.TudeySceneModel scene = _scene;
+        LayerMover.path(scene, this::swapLayers, from, to, to);
+        _undoSupport.postEdit(new LayerMover.Edit(scene, from, to, this::swapLayers));
+        updateLayerLabel();
+        updateMoveButtons();
+    }
+
+    private void swapLayers(com.threerings.tudey.data.TudeySceneModel scene, int a, int b, int select) {
+        boolean shown = scene == _scene; // an Undo of a tab that is not the one shown changes the scene only
+        LayerMover.swap(scene, shown ? _layers : null, a, b, shown ? select : -1);
+        if (shown) {
+            updateLayerLabel();
+            updateMoveButtons();
+        }
+    }
+
     /** The Ignore layers box under the Layers title, and the selected layer beside the mouse position above the view. */
     private void addLayerControls() {
         if (_layers != null && ignoreBox == null) {
@@ -222,6 +292,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             _layers.add(ignoreBox, com.samskivert.swing.GroupLayout.FIXED, 1);
             _layers.revalidate();
         }
+        if (_layers != null && moveUp == null) addMoveButtons();
         if (_mouseLoc != null && layerLabel == null && _mouseLoc.getParent() != null) {
             layerLabel = new javax.swing.JLabel();
             layerLabel.setToolTipText("The layer that is selected: what is placed goes into it (tiles, ground and walls are always on the base layer)");
@@ -233,6 +304,20 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         }
         updateLayerLabel();
         showLayers(_activeTool); // with room: a place of the divider remembered from a hidden section would leave it with no height
+        { // a layer dragged to its place
+            javax.swing.JTable list = LayerTable.find(_layers);
+            if (list != null) LayerDrag.install(list, new LayerDrag.Host() {
+                @Override
+                public int layerCount() {
+                    return _scene == null ? 0 : _scene.getLayers().size();
+                }
+
+                @Override
+                public void move(int from, int to) {
+                    moveLayer(from, to);
+                }
+            });
+        }
     }
 
     /** The name of the selected layer, as the Layers list shows it. */
