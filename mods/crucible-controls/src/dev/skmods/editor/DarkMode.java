@@ -152,6 +152,8 @@ public final class DarkMode {
      */
     private static boolean switched;
     private static boolean busy;
+    /** The classes of the close icons of the looks left behind (the filter boxes' "x" buttons were made with one of them). */
+    private static final java.util.Set<Class<?>> oldClose = new java.util.HashSet<>();
 
     /** On the Swing thread: a theme for every window; false when it could not be loaded (FlatLaf without Knight Launcher's files). */
     public static boolean apply(Object editor, Theme theme) {
@@ -161,6 +163,8 @@ public final class DarkMode {
             return true;
         }
         final Map<javax.swing.JTable, Integer> rows = tableRows();
+        javax.swing.Icon closeBefore = UIManager.getIcon("InternalFrame.closeIcon");
+        if (closeBefore != null) oldClose.add(closeBefore.getClass());
         final int rowBefore = freshRowHeight();
         try {
             if (light == null) { // the editor's own (Swing's Metal, Ocean)
@@ -211,6 +215,7 @@ public final class DarkMode {
         try {
             for (Window w : Window.getWindows()) {
                 SwingUtilities.updateComponentTreeUI(w);
+                relook(w);
                 fit(w);
                 final Window later = w;
                 SwingUtilities.invokeLater(() -> fit(later)); // once the window has laid itself out in the new look
@@ -282,6 +287,89 @@ public final class DarkMode {
             }
         } catch (RuntimeException e) {
             // a window that cannot be measured is left as it is
+        }
+    }
+
+    // ---- what the editors fixed in the look they were made in ----
+    //
+    // The editors set some sizes and icons when they make a component, in the look of that moment: a check box's width (the Filter sections: "Tiles" was
+    // cut to "Til..." after a switch), the "x" button of a filter box (the close icon of the look, kept after a switch, in a size and a style that are not
+    // the new look's), the width of a tool's name in the tool bar. After a switch these are made again in the look in use.
+
+    private static void relook(Component c) {
+        if (c instanceof JComponent) relookOne((JComponent) c);
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) relook(k);
+        if (c instanceof javax.swing.JMenu) relook(((javax.swing.JMenu) c).getPopupMenu());
+    }
+
+    private static void relookOne(JComponent j) {
+        if (j instanceof javax.swing.JCheckBox && j.isPreferredSizeSet()) {
+            // the editor fixed the width the box had (and a height of 16): the width of the new look, the same height
+            int height = j.getPreferredSize().height;
+            j.setPreferredSize(null);
+            j.setPreferredSize(new Dimension(j.getPreferredSize().width, height));
+        } else if (j instanceof javax.swing.JToggleButton) {
+            fitToolButton((javax.swing.JToggleButton) j);
+        } else if (j instanceof javax.swing.JButton) {
+            javax.swing.JButton b = (javax.swing.JButton) j;
+            javax.swing.Icon now = UIManager.getIcon("InternalFrame.closeIcon"), has = b.getIcon();
+            if (now != null && has != null && has != now && has.getClass() != now.getClass() && oldClose.contains(has.getClass())) {
+                javax.swing.Action a = b.getAction();
+                if (a != null && a.getValue(javax.swing.Action.SMALL_ICON) == has) a.putValue(javax.swing.Action.SMALL_ICON, now);
+                else b.setIcon(now);
+                b.revalidate();
+            }
+        }
+    }
+
+    /**
+     * A tool's button of the tool bar (a square with the icon, and the name under it): the look's margin of a button takes room from the name (the
+     * Measure tool's was cut to "Meas..."), so there is none, and a name still too wide for the square is set a little smaller, until it fits.
+     */
+    /** The icons of the tool bar are of different heights, and icon and name are centred together, so the names sat at different heights: every icon gets the same room. */
+    private static void evenIcon(javax.swing.AbstractButton b) {
+        javax.swing.Icon icon = b.getIcon(), sel = b.getSelectedIcon();
+        javax.swing.Icon a = padded(icon), s = padded(sel);
+        if (a != icon) b.setIcon(a);
+        if (s != sel) b.setSelectedIcon(s);
+    }
+
+    /** A picture on a transparent canvas of at least 32 x 32 (still a picture of its own, so the dark theme can brighten it like the others). */
+    private static javax.swing.Icon padded(javax.swing.Icon icon) {
+        if (!(icon instanceof javax.swing.ImageIcon)) return icon;
+        javax.swing.ImageIcon ii = (javax.swing.ImageIcon) icon;
+        int w = ii.getIconWidth(), h = ii.getIconHeight();
+        if (w <= 0 || h <= 0 || (w >= 32 && h >= 32)) return icon;
+        int cw = Math.max(32, w), ch = Math.max(32, h);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(cw, ch, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.drawImage(ii.getImage(), (cw - w) / 2, (ch - h) / 2, null);
+        g.dispose();
+        return new javax.swing.ImageIcon(img, ii.getDescription());
+    }
+
+    static void fitToolButton(javax.swing.AbstractButton b) {
+        if (!(b instanceof javax.swing.JToggleButton)) return;
+        String text = b.getText();
+        if (text == null || text.isEmpty() || !b.isPreferredSizeSet()) return;
+        Object base0 = b.getClientProperty("sk.fitBase");
+        Dimension base = base0 instanceof Dimension ? (Dimension) base0 : b.getPreferredSize();
+        if (base.width != base.height || base.width < 40) return;
+        b.putClientProperty("sk.fitBase", base);
+        evenIcon(b);
+        // the name is the same size as in every other tool (the look's own font); the icon sits above it and the name on the bottom line of the button, so
+        // the names are all on one line, whatever the icons' heights
+        b.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 3, 0));
+        b.setVerticalAlignment(javax.swing.SwingConstants.BOTTOM);
+        b.setIconTextGap(2);
+        // a name that is wider than the button gets a button as wide as it needs (the tool bar makes all the columns that wide)
+        int need = b.getFontMetrics(b.getFont()).stringWidth(text) + 6;
+        Dimension d = new Dimension(Math.max(base.width, need), base.height);
+        if (!d.equals(b.getPreferredSize())) {
+            b.setMinimumSize(d);
+            b.setMaximumSize(d);
+            b.setPreferredSize(d);
+            b.revalidate();
         }
     }
 
@@ -376,6 +464,7 @@ public final class DarkMode {
                     j.updateUI();
                     changed = true;
                 }
+                relookOne(j);
             }
         }
         if (c instanceof Container) for (Component k : ((Container) c).getComponents()) changed |= freshen(k);

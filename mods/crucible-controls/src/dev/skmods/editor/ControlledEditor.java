@@ -160,11 +160,20 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         _newKeys = Controls.isModern();
         com.threerings.util.EditorMessages.install(_msgmgr); // the names of the mod's preferences (Theme)
         PathCopier.install(); // the "Path" buttons of the config editors
+        ColorCodes.install(); // the Color Code box in every tab of the colour windows
         syncCamera();
         SwingUtilities.invokeLater(this::syncMenus);
         SwingUtilities.invokeLater(this::addLayerControls);
         final Theme theme = DarkMode.wantedTheme();
         if (theme != Theme.LIGHT_LEGACY) SwingUtilities.invokeLater(() -> DarkMode.apply(this, theme));
+    }
+
+    /** A tool's button in the tool bar (with its name under the icon): the name is made to fit the button's width in the look in use (the Measure tool's was cut). */
+    @Override
+    protected javax.swing.JToggleButton createToggleButton(String name, boolean selectable) {
+        javax.swing.JToggleButton b = super.createToggleButton(name, selectable);
+        DarkMode.fitToolButton(b);
+        return b;
     }
 
     // ---- layers: Ignore layers, the layer the brushes leave alone, the layer shown above the view ----
