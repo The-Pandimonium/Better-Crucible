@@ -29,6 +29,9 @@ final class ToolHelp {
         TEXTS.put("eraser", "Click a thing to erase it, or drag to erase everything the pointer passes over. Ctrl+Z undoes it.");
         TEXTS.put("wire", "Shows how signals travel. Click a prop to see lines in <b>orange</b> to everything it sends to and everything that sends to it. Choose two things to connect or disconnect them; each change is one undo step.");
         TEXTS.put("errors", "Checks the scene the same way saving does and lists the problems. Click a line to move the camera to the problem, which is marked in <b>red</b>.");
+        // selecting several things (see RegionPicks)
+        TEXTS.put("arrow", TEXTS.get("arrow") + " <b>Ctrl</b> + click adds a thing to the selection, or takes it out.");
+        TEXTS.put("selector", TEXTS.get("selector") + " With something selected, hold <b>Shift</b> and drag to add a rectangle to the selection, or hold <b>Shift</b> and click (without dragging) a second point to select everything between the selection and that point; the camera can be moved in between. <b>Ctrl</b> + click adds a thing to the selection, or takes it out.");
     }
 
     /** The explanation for the tool of this name, or null for a tool that has none (or carries its own). */

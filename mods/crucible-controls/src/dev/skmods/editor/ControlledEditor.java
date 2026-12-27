@@ -141,6 +141,56 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         return super.dispatchKeyEvent(e);
     }
 
+    // ---- the Region tool: Shift + click for the things between what is selected and the point, Ctrl + click for one thing (also in the Select tool) ----
+
+    private RegionPicks picks;
+
+    private RegionPicks picks() {
+        if (picks == null && _selector != null) picks = new RegionPicks(this, _selector);
+        return picks;
+    }
+
+    private boolean regionKeys(MouseEvent e) {
+        if (_activeTool == null || _scene == null || e.getButton() != MouseEvent.BUTTON1) return false;
+        return _activeTool == _selector && (e.isShiftDown() || e.isControlDown()) || _activeTool == _arrow && e.isControlDown();
+    }
+
+    /** The selection as it was the last time no button was down: the tool clears it when the press comes, and the click needs what it was. */
+    private com.threerings.tudey.data.TudeySceneModel.Entry[] selectionBeforePress = new com.threerings.tudey.data.TudeySceneModel.Entry[0];
+    private boolean buttonsDown;
+
+    @Override
+    public void mousePressed(MouseEvent e) {
+        boolean first = !buttonsDown;
+        buttonsDown = true;
+        super.mousePressed(e);
+        // nothing here may stop the press from reaching the listeners after this one: whatever goes wrong is told and left
+        try {
+            if (first && regionKeys(e) && picks() != null) picks().pressed(e, selectionBeforePress, _activeTool == _selector);
+        } catch (RuntimeException | LinkageError x) {
+            regionFailed(x);
+        }
+    }
+
+    private boolean regionFailedTold;
+
+    private void regionFailed(Throwable x) {
+        if (regionFailedTold) return;
+        regionFailedTold = true;
+        System.err.println("[editor] the Region tool's Shift and Ctrl clicks failed: " + x);
+    }
+
+    @Override
+    public void mouseReleased(MouseEvent e) {
+        super.mouseReleased(e);
+        try {
+            if (picks != null && (_activeTool == _selector || _activeTool == _arrow) && _scene != null) picks.released(e, _scene);
+        } catch (RuntimeException | LinkageError x) {
+            regionFailed(x);
+        }
+        buttonsDown = (e.getModifiersEx() & (MouseEvent.BUTTON1_DOWN_MASK | MouseEvent.BUTTON2_DOWN_MASK | MouseEvent.BUTTON3_DOWN_MASK)) != 0;
+    }
+
     private static boolean isModifier(int c) {
         return c == KeyEvent.VK_SHIFT || c == KeyEvent.VK_CONTROL || c == KeyEvent.VK_ALT || c == KeyEvent.VK_META;
     }
@@ -551,6 +601,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     @Override
     protected void updateView(float dt) {
+        if (!buttonsDown && _scene != null) selectionBeforePress = getSelection();
         // the editor's "modern controls" preference is the profile's business now: Modern turns it on, everything else off
         _newKeys = Controls.isModern();
         syncCamera();
@@ -575,6 +626,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             down.clear();
         }
         super.updateView(dt);
+        try {
+            if (buttonsDown && picks != null && _activeTool == _selector && _scene != null) picks.dragging(); // Shift + drag adds to the selection
+        } catch (RuntimeException | LinkageError x) {
+            regionFailed(x);
+        }
     }
 
     /**
