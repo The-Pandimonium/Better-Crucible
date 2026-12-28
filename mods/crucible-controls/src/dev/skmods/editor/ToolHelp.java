@@ -26,7 +26,7 @@ final class ToolHelp {
         TEXTS.put("placer", "Pick a prop or other object from the list, then click in the scene to place it. The mouse wheel rotates it (hold Shift for small steps).");
         TEXTS.put("area_definer", "Click points in the scene to outline an area, then finish it. Spawners, triggers and cameras use areas.");
         TEXTS.put("path_definer", "Click points in the scene to lay out a path for things to follow.");
-        TEXTS.put("global_editor", "Lists the scene's global settings, which are not placed anywhere in the scene. You can add, edit or remove them.");
+        TEXTS.put("global_editor", "Lists the scene's global settings, which are not placed anywhere in the scene. You can add, edit or remove them. <b>Template</b> puts a whole set of them in at once, to make the scene look like one of the game's: <b>Apply</b> clears the scene's globals and puts the template's in their place (it asks first; Undo takes it back). <b>Save as Template</b> keeps the scene's globals as a template of your own, and the bin deletes one of yours; the built-in ones stay.");
         TEXTS.put("eraser", "Click a thing to erase it, or drag to erase everything the pointer passes over. Ctrl+Z undoes it.");
         TEXTS.put("wire", "Shows how signals travel. Click a prop to see lines in <b>orange</b> to everything it sends to and everything that sends to it. Choose two things to connect or disconnect them; each change is one undo step.");
         TEXTS.put("errors", "Checks the scene the same way saving does and lists the problems. Click a line to move the camera to the problem, which is marked in <b>red</b>.");

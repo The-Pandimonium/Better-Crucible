@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>2</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.050980393, 0.07058824, 0.078431375, 0.0</color>
+          <start>24.0</start>
+          <end>36.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>4</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Shock/Skybox - Clockworks, Tier2</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>6</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.007843138, 0.015686275, 0.03137255, 0.333</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.09411765, 0.12941177, 0.14901961, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>3</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.21568628, 0.2, 0.2784314, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>7</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.654902, 0.23921569, 0.49019608, 1.0</diffuse>
+          </colors>
+          <direction>-0.75, -0.43301275, -0.5</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

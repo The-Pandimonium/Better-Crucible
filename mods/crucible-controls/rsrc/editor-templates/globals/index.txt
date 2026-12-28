@@ -1,0 +1,11 @@
+# The built-in templates of the Globals tool (one file name a line). Add a file here and its name to this list.
+Global_Castle.xml
+Global_Clockworks_Dark.xml
+Global_Concrete_Jungle.xml
+Global_Dark_City.xml
+Global_Ice_Queen.xml
+Global_Jelly_King.xml
+Global_Necropolis.xml
+Global_Reactor.xml
+Global_Roarmulus_Twins.xml
+Global_Sky_Islands_Day.xml

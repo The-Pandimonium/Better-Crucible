@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>2</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.07450981, 0.08627451, 0.14901961, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>4</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.003921569, 0.007843138, 0.019607844, 0.2</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>8</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.13725491, 0.14509805, 0.16078432, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.16078432, 0.36078432, 0.02745098, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>-0.6408563, -0.6408563, -0.42261827</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>3</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.07450981, 0.08627451, 0.14901961, 0.0</color>
+          <start>14.0</start>
+          <end>20.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>7</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Spooky/Skybox - Ground Fog</name>
+      <arguments>
+        <key class="java.lang.String">Variant</key>
+        <value class="java.lang.String">Tier3</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

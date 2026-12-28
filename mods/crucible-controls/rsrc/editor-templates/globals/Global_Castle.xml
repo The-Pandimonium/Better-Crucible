@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>1093</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Universal/Fire/Embers</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1097</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.32941177, 0.14901961, 0.11764706, 1.0</diffuse>
+          </colors>
+          <direction>0.39713192, -0.8516504, 0.34202012</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1096</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.16470589, 0.09803922, 0.07450981, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1091</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.12941177, 0.101960786, 0.10980392, 0.0</color>
+          <start>18.0</start>
+          <end>40.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1094</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Fire/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1098</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.10980392, 0.03137255, 0.03137255, 0.4</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1100</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Castle/Skybox - Skydome</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1095</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.2509804, 0.17254902, 0.14509805, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1092</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.0627451, 0.24313726, 0.24313726, 1.0</diffuse>
+          </colors>
+          <direction>-0.9240239, 0.2649601, 0.2756373</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

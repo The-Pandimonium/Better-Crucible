@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>2</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.9019608, 0.9098039, 0.77254903, 0.0</color>
+          <start>10.0</start>
+          <end>50.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>4</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.03137255, 0.1882353, 0.1882353, 1.0</diffuse>
+          </colors>
+          <direction>0.8627299, -0.49809742, -0.08715571</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>9</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.36078432, 0.26666668, 0.03529412, 1.0</diffuse>
+          </colors>
+          <direction>-0.37782106, -0.52002615, 0.7660444</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Wolver's Den/Default/Skybox - Skydome</name>
+      <arguments>
+        <key class="java.lang.String">Variant</key>
+        <value class="java.lang.String">Tier1</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>3</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.23921569, 0.38431373, 0.4745098, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>7</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.011764706, 0.101960786, 0.12156863, 0.4</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>10</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.41568628, 0.627451, 0.8352941, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>5</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Wolver's Den/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

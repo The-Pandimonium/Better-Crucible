@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>1103</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.10980392, 0.1882353, 0.2784314, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1101</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Battle Arena/Default/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1106</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.0, 0.0, 0.0, 0.4</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1104</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.11372549, 0.11372549, 0.14117648, 0.0</color>
+          <start>18.0</start>
+          <end>45.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1102</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.22352941, 0.16862746, 0.07450981, 1.0</diffuse>
+          </colors>
+          <direction>0.3860816, -0.82795304, 0.40673667</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1107</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.11372549, 0.11372549, 0.14117648, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

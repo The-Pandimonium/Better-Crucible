@@ -731,9 +731,22 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     protected void setActiveTool(EditorTool tool) {
         int was = keepLayer(); // a brush would put the selected layer back to the base layer
         catchUp(tool);
+        if (_activeTool != null && _activeTool != tool) unmixed(_activeTool);
         super.setActiveTool(tool);
         restoreLayerNow(was);
         showLayers(tool);
+    }
+
+    /**
+     * Makes a tool's panel quick to take away. The editor takes the old tool's panel out of the window when another tool is chosen, and AWT then
+     * works out again, for each component in it, the shape of the 3D view (a native window) left uncovered: a third of a second for a tool with a
+     * long list, on a big scene. AWT skips that for a component whose container is waiting to be laid out again, which the panel is anyway when it
+     * is next shown: every container in it is marked so first.
+     */
+    private static void unmixed(java.awt.Component c) {
+        if (!(c instanceof java.awt.Container k)) return;
+        k.invalidate();
+        for (java.awt.Component child : k.getComponents()) unmixed(child);
     }
 
     /** Shows the Layers section for the tool, or hides it (see {@link #NO_LAYERS}). */
@@ -799,6 +812,10 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if ("notepad".equals(name) && tool.getClass() == com.threerings.tudey.tools.Notepad.class) tool = new HiddenMarksNotepad(this);
         explain(name, tool);
         if ("arrow".equals(name) || "selector".equals(name)) attachGizmo(tool);
+        if ("global_editor".equals(name) && tool.getLayout() instanceof com.samskivert.swing.GroupLayout) { // the templates, under the explanation
+            int at = Math.min(1, tool.getComponentCount());
+            tool.add(GlobalTemplates.bar(() -> _scene, this::applyAsOneStep), com.samskivert.swing.GroupLayout.FIXED, at);
+        }
         super.addTool(toolbar, group, name, tool);
         if ("notepad".equals(name) && wire == null) {
             wire = new WireTool(this, new WireTool.Host() {
@@ -870,6 +887,18 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             addPanel(toolbar, group, "walkable", walk);
             errors.showWalkable = () -> setActiveTool(walk);
             captureToolbar(toolbar);
+        }
+    }
+
+    /** Makes the change in the scene as one step of Undo. */
+    void applyAsOneStep(WireModel.Change change) {
+        _undoSupport.beginUpdate();
+        try {
+            if (!change.added.isEmpty()) handleEntrys(change.added.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+            if (!change.updated.isEmpty()) updateEntries(change.updated.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+            if (!change.removed.isEmpty()) removeEntries(change.removed.toArray());
+        } finally {
+            _undoSupport.endUpdate();
         }
     }
 

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>1086</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.011764706, 0.101960786, 0.12156863, 0.4</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1082</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.08235294, 0.19607843, 0.15686275, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1079</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.0, 0.0, 0.0, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1084</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.32156864, 0.24313726, 0.05490196, 1.0</diffuse>
+          </colors>
+          <direction>-0.41317606, -0.49240378, 0.7660444</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1085</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Poison/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1081</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.24313726, 0.3647059, 0.28235295, 0.0</color>
+          <start>10.0</start>
+          <end>30.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1080</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Poison/Skybox - Clockworks, Tier2</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1083</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.078431375, 0.26666668, 0.15686275, 1.0</diffuse>
+          </colors>
+          <direction>0.8627299, -0.49809742, -0.08715571</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

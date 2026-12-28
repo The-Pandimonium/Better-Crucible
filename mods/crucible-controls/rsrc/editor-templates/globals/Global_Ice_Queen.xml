@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>1093</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Universal/Freeze/Vision Snow</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1097</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Freeze/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1096</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.16862746, 0.16862746, 0.16862746, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>-0.7423285, 0.4460362, -0.5</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1091</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.19215687, 0.22352941, 0.2509804, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>3.176074E-8, -0.017451668, 0.9998477</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1098</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.4745098, 0.69803923, 0.7921569, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1095</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <color>0.7607843, 0.9529412, 1.0, 0.0</color>
+          <start>10.0</start>
+          <end>30.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>1092</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.12156863, 0.23921569, 0.30980393, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>

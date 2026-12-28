@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java class="com.threerings.export.XMLImporter" version="1.0">
+<object class="[Lcom.threerings.tudey.data.TudeySceneModel$GlobalEntry;">
+  <entry>
+    <id>824</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.05882353, 0.14901961, 0.14901961, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>-0.5389855, 0.76975113, 0.34202012</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>822</id>
+    <sceneGlobal>
+      <name>Environment/Ambient</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.1882353, 0.17254902, 0.2, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>818</id>
+    <sceneGlobal>
+      <name>Environment/Shadow Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.015686275, 0.0627451, 0.14901961, 0.4</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>825</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.16078432, 0.023529412, 0.30980393, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>-0.6408563, -0.6408563, -0.42261827</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>820</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Devilish Drudgery/Default/Skybox - Fog</name>
+      <arguments>
+        <key class="java.lang.String">Variant</key>
+        <value class="java.lang.String">Tier2</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>815</id>
+    <sceneGlobal>
+      <name>Environment/Background Color</name>
+      <arguments>
+        <key class="java.lang.String">Color</key>
+        <value class="com.threerings.opengl.renderer.Color4f">0.0, 0.0, 0.0, 1.0</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>821</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Clockwork Tunnels/Fiendish/Skybox - Ground Fog</name>
+      <arguments>
+        <key class="java.lang.String">Variant</key>
+        <value class="java.lang.String">Tier3</value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>817</id>
+    <sceneGlobal>
+      <name>Environment/Custom/Devilish Drudgery/Music Mix</name>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>823</id>
+    <sceneGlobal>
+      <name>Environment/Light</name>
+      <arguments>
+        <key class="java.lang.String">Light</key>
+        <value class="com.threerings.opengl.renderer.config.LightConfig$Directional">
+          <colors>
+            <diffuse>0.18431373, 0.20784314, 0.23921569, 1.0</diffuse>
+            <specular>0.0, 0.0, 0.0, 1.0</specular>
+          </colors>
+          <direction>9.0996286E-7, -0.49999997, 0.86602545</direction>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+  <entry>
+    <id>816</id>
+    <sceneGlobal>
+      <name>Environment/Fog</name>
+      <arguments>
+        <key class="java.lang.String">State</key>
+        <value class="com.threerings.opengl.renderer.config.FogStateConfig$Linear">
+          <start>5.0</start>
+          <end>25.0</end>
+        </value>
+      </arguments>
+    </sceneGlobal>
+  </entry>
+</object>
+</java>
