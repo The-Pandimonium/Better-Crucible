@@ -25,8 +25,16 @@ final class Logic {
         final int depth;
         final Kind kind;
         final String text;
+        /** A send to tagged things: the signal and the tag (null for any other step). */
+        final String signal, tag;
 
         Line(int depth, Kind kind, String text) {
+            this(depth, kind, text, null, null);
+        }
+
+        Line(int depth, Kind kind, String text, String signal, String tag) {
+            this.signal = signal;
+            this.tag = tag;
             this.depth = depth;
             this.kind = kind;
             // each step reads as a sentence: it starts with a capital
@@ -174,7 +182,9 @@ final class Logic {
                 add(out, (ActionConfig) field(a, "action"), d + 1);
                 return;
             case "Signal":
-                out.add(new Line(d, Kind.SIGNAL, "send “" + str(field(a, "name")) + "” to " + target((TargetConfig) field(a, "target"))));
+                TargetConfig to = (TargetConfig) field(a, "target");
+                String toTag = to != null && to.getClass().getSimpleName().equals("Tagged") ? str(field(to, "tag")) : null;
+                out.add(new Line(d, Kind.SIGNAL, "send “" + str(field(a, "name")) + "” to " + target(to), str(field(a, "name")), toTag));
                 return;
             case "SpawnActor":
             case "SpawnRotatedActor":

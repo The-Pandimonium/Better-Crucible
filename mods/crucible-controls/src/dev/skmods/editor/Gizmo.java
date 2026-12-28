@@ -1642,7 +1642,17 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                         double[] sp = screen(v, tag.at());
                         if (sp == null) continue;
                         double w = textWidth(tag.runs());
-                        label(p, sp[0] + (tag.centred() ? -w / 2 : 14), sp[1] + (tag.centred() ? -6 * GLYPH_PX / 2 : -6 * GLYPH_PX - 16), tag.runs());
+                        double h = 6 * GLYPH_PX;
+                        double x = tag.place() == Tag.ABOVE_RIGHT ? sp[0] + 14 : sp[0] - w / 2;
+                        double y = tag.place() == Tag.ABOVE_RIGHT ? sp[1] - h - 16 : tag.place() == Tag.BELOW ? sp[1] + 12 : sp[1] - h / 2;
+                        if (tag.place() == Tag.BELOW) {
+                            // clear of whatever it is to stay under (the ruler's numbers) across its whole width, with the same gap
+                            for (double[] q : tag.below()) {
+                                double[] sq = screen(v, q);
+                                if (sq != null && sq[0] > x - 10 && sq[0] < x + w + 10) y = Math.max(y, sq[1] + 12);
+                            }
+                        }
+                        label(p, x, y, tag.runs());
                     }
                     pending = p;
                     pendingView = v;
@@ -1654,7 +1664,13 @@ final class Gizmo implements MouseListener, MouseMotionListener {
     }
 
     /** A box of text other tools put in the view (the Measure tool's): by a point of the scene (above and right of it, or centred on it). */
-    record Tag(double[] at, List<Run> runs, boolean centred) {
+    record Tag(double[] at, List<Run> runs, int place, List<double[]> below) {
+        Tag(double[] at, List<Run> runs, int place) {
+            this(at, runs, place, List.of());
+        }
+
+        /** Above the point and to its right; centred on it; centred under it, with a gap. */
+        static final int ABOVE_RIGHT = 0, CENTRED = 1, BELOW = 2;
     }
 
     private volatile List<Tag> tags;
@@ -1662,6 +1678,20 @@ final class Gizmo implements MouseListener, MouseMotionListener {
     /** The boxes of text to draw by points of the scene, whatever tool is chosen (null: none). */
     void tags(List<Tag> t) {
         tags = t;
+    }
+
+    /** For the checks: the point of the plane at this height that the view's pixel (fx, fy of its width and height) looks at, or null. */
+    double[] groundAt(double fx, double fy, double z) {
+        double[] o = new double[3], d = new double[3];
+        if (!host.pick((int) (host.width() * fx), (int) (host.height() * fy), o, d) || Math.abs(d[2]) < 1e-9) return null;
+        double t = (z - o[2]) / d[2];
+        return t < 0 ? null : add(o, mul(d, t));
+    }
+
+    /** For the checks: where a point of the scene is in the view now (pixels, y down), or null. */
+    double[] project(double[] p) {
+        View v = view();
+        return v == null ? null : screen(v, p);
     }
 
     static float[] axisColour(int axis) {

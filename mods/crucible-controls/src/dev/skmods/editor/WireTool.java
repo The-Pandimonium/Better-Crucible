@@ -268,6 +268,7 @@ public final class WireTool extends EditorTool {
         ownRulesShown = 0;
         rulesSections = 0;
         linkRowsShown = 0;
+        sendLinesShown = 0;
         TudeySceneModel.Entry src = current();
         ConfigManager cfg = _editor.getConfigManager();
         TudeySceneModel scene = host.scene();
@@ -859,6 +860,241 @@ public final class WireTool extends EditorTool {
         }
     }
 
+    /** How many steps were shown as a send with what it reaches on its line (for the checks). */
+    private int sendLinesShown;
+
+    int sendLines() {
+        return sendLinesShown;
+    }
+
+    /**
+     * A step that sends a signal to tagged things, with its connections on the same line: "Send", the signal, "to", and a chip for each thing it
+     * reaches (or, when nothing has the tag, one that offers to choose a thing or pick one in the scene to give it that tag).
+     */
+    private JComponent sendLine(Logic.Line l, final TudeySceneModel.Entry src, final WireModel.Slot slot, List<WireModel.Link> links, List<WireModel.Link> used,
+            final TudeySceneModel scene, final ConfigManager cfg) {
+        List<WireModel.Link> mine = new ArrayList<>();
+        for (WireModel.Link k : links) if (!used.contains(k) && k.via == null && l.signal.equals(k.hop.signal) && l.tag.equals(k.hop.tag)) mine.add(k);
+        used.addAll(mine);
+        List<java.awt.Component> parts = new ArrayList<>();
+        JLabel icon = new JLabel(Ui.Glyph.SIGNAL.icon(12, Ui.Tone.SIGNAL));
+        parts.add(icon);
+        parts.add(Ui.text("Send", Ui.Role.BODY));
+        parts.add(Ui.chip(l.signal, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL));
+        parts.add(Ui.text("to", Ui.Role.BODY));
+        int from = parts.size();
+        final WireModel.Link link = mine.isEmpty() ? null : mine.get(0);
+        List<TudeySceneModel.Entry> hit = targets(scene, cfg, l.tag, src);
+        if (hit.isEmpty()) {
+            parts.add(thingChip("nothing has \u201c" + l.tag + "\u201d", Ui.Tone.ERROR, "Nothing has the tag \u201c" + l.tag
+                + "\u201d. Click to choose a thing or pick one in the scene: it is given that tag.", m -> {
+                    if (link != null) {
+                        m.add(item("Choose a Thing...", () -> chooseToReach(slot, link)));
+                        m.add(item("Pick a Thing in the Scene", () -> pickToReach(slot, link)));
+                        linkItems(m, slot, link, scene, cfg);
+                    } else {
+                        javax.swing.JMenuItem i = new javax.swing.JMenuItem("Change it in the rule (Edit)");
+                        i.setEnabled(false);
+                        m.add(i);
+                    }
+                }));
+        } else {
+            java.util.Map<String, List<TudeySceneModel.Entry>> byName = new java.util.LinkedHashMap<>();
+            for (TudeySceneModel.Entry t : hit) byName.computeIfAbsent(WireModel.describe(t, cfg), k -> new ArrayList<>()).add(t);
+            int named = 0, more = 0;
+            for (var en : byName.entrySet()) {
+                if (named >= LINE_MAX) {
+                    more += en.getValue().size();
+                    continue;
+                }
+                named++;
+                final List<TudeySceneModel.Entry> same = en.getValue();
+                final TudeySceneModel.Entry t = same.get(0);
+                parts.add(thingChip(en.getKey() + (same.size() > 1 ? " \u00d7" + same.size() : ""), Ui.Tone.TAG, (same.size() > 1 ? same.size() + " things of this name. " : "")
+                    + "Tag \u201c" + l.tag + "\u201d. Click for Go, its wiring, and the connection.", m -> {
+                        thingItems(m, t, cfg);
+                        if (same.size() > 1) m.add(item("Select All " + same.size(), () -> _editor.setSelection(same.toArray(new TudeySceneModel.Entry[0]))));
+                        for (WireModel.Link k : mine) linkItems(m, slot, k, scene, cfg);
+                    }));
+            }
+            commas(parts, from, parts.size());
+            if (more > 0) parts.add(Ui.text("+" + more + " more", Ui.Role.MUTED));
+        }
+        JComponent row = Ui.flow(parts.toArray(new java.awt.Component[0]));
+        row.setBorder(BorderFactory.createEmptyBorder(0, 4 + l.depth * 14, 0, 0));
+        sendLinesShown++;
+        return row;
+    }
+
+    /** What the chance window gives: the signal, the things and their weights, and the weight of sending nothing. */
+    static final class Chances {
+        String signal;
+        final List<TudeySceneModel.Entry> things = new ArrayList<>();
+        float[] weights;
+        float nothing;
+    }
+
+    /**
+     * The window of a chance in a rule: the signal, then every thing that can be sent to, each with a box to choose it and its weight (how likely it is
+     * to be the one picked, beside the others), and the weight of sending nothing. The chance of each, in percent, is kept up to date below.
+     */
+    private Chances askChances(TudeySceneModel.Entry near, TudeySceneModel scene, ConfigManager cfg) {
+        Set<String> known = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            known.addAll(WireModel.signalsInScene(scene, cfg));
+        } catch (RuntimeException ignored) {
+            // a list to choose from is a help, not a need
+        }
+        known.add("activate");
+        JComboBox<String> signal = new JComboBox<>(known.toArray(new String[0]));
+        signal.setEditable(true);
+        signal.setSelectedItem("activate");
+        List<TudeySceneModel.Entry> all = new ArrayList<>(WireModel.receivers(scene, cfg));
+        float[] at = near == null ? new float[] {0, 0, 0, 0} : WireModel.bounds(near, cfg);
+        all.sort(java.util.Comparator.comparingDouble(r -> {
+            float[] b = WireModel.bounds(r, cfg);
+            return Math.hypot((b[0] + b[2]) / 2 - (at[0] + at[2]) / 2, (b[1] + b[3]) / 2 - (at[1] + at[3]) / 2);
+        }));
+        javax.swing.table.DefaultTableModel model = new javax.swing.table.DefaultTableModel(new Object[] {"", "Thing", "Tag", "Weight", "Chance"}, 0) {
+            @Override
+            public Class<?> getColumnClass(int c) {
+                return c == 0 ? Boolean.class : c == 3 ? Float.class : String.class;
+            }
+
+            @Override
+            public boolean isCellEditable(int r, int c) {
+                return c == 0 || c == 3;
+            }
+        };
+        for (TudeySceneModel.Entry r : all) {
+            String tag = WireModel.tagOf(r, cfg);
+            model.addRow(new Object[] {false, WireModel.describe(r, cfg), tag == null ? "(gets one)" : tag, 1f, ""});
+        }
+        javax.swing.JTable table = new javax.swing.JTable(model);
+        table.getColumnModel().getColumn(0).setMaxWidth(28);
+        table.getColumnModel().getColumn(3).setMaxWidth(70);
+        table.getColumnModel().getColumn(4).setMaxWidth(70);
+        javax.swing.table.TableRowSorter<javax.swing.table.DefaultTableModel> sorter = new javax.swing.table.TableRowSorter<>(model);
+        table.setRowSorter(sorter);
+        JTextField filter = new JTextField();
+        filter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            void again() {
+                String f = filter.getText().trim();
+                sorter.setRowFilter(f.isEmpty() ? null : javax.swing.RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(f), 1, 2));
+            }
+
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                again();
+            }
+
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                again();
+            }
+
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                again();
+            }
+        });
+        javax.swing.JSpinner nothing = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(0.0, 0.0, 1000.0, 1.0));
+        JLabel sum = new JLabel(" ");
+        boolean[] busy = {false};
+        Runnable chances = () -> {
+            if (busy[0]) return;
+            busy[0] = true;
+            try {
+                double total = ((Number) nothing.getValue()).doubleValue();
+                int chosen = 0;
+                for (int r = 0; r < model.getRowCount(); r++) if (Boolean.TRUE.equals(model.getValueAt(r, 0))) {
+                    total += ((Number) model.getValueAt(r, 3)).doubleValue();
+                    chosen++;
+                }
+                for (int r = 0; r < model.getRowCount(); r++) {
+                    boolean on = Boolean.TRUE.equals(model.getValueAt(r, 0));
+                    double w = ((Number) model.getValueAt(r, 3)).doubleValue();
+                    model.setValueAt(on && total > 0 ? String.format(java.util.Locale.ROOT, "%.0f%%", 100 * w / total) : "", r, 4);
+                }
+                double n = ((Number) nothing.getValue()).doubleValue();
+                sum.setText(chosen == 0 ? "Tick the things it may send to." : chosen + " chosen. Each time the rule runs, one is picked" + (n > 0 && total > 0
+                    ? String.format(java.util.Locale.ROOT, ", or nothing is sent (%.0f%%).", 100 * n / total) : "."));
+            } finally {
+                busy[0] = false;
+            }
+        };
+        model.addTableModelListener(e -> {
+            if (e.getColumn() != 4) chances.run();
+        });
+        nothing.addChangeListener(e -> chances.run());
+        chances.run();
+        JPanel top = new JPanel(new BorderLayout(6, 4));
+        JPanel sig = new JPanel(new BorderLayout(6, 0));
+        sig.add(new JLabel("Send the signal"), BorderLayout.WEST);
+        sig.add(signal, BorderLayout.CENTER);
+        top.add(sig, BorderLayout.NORTH);
+        JPanel find = new JPanel(new BorderLayout(6, 0));
+        find.add(new JLabel("to one of these, picked at random by weight. Find:"), BorderLayout.WEST);
+        find.add(filter, BorderLayout.CENTER);
+        top.add(find, BorderLayout.SOUTH);
+        JPanel bottom = new JPanel(new BorderLayout(6, 4));
+        JPanel none = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        none.add(new JLabel("Weight of sending nothing:"));
+        none.add(nothing);
+        bottom.add(none, BorderLayout.NORTH);
+        bottom.add(sum, BorderLayout.SOUTH);
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.add(top, BorderLayout.NORTH);
+        javax.swing.JScrollPane sp = new javax.swing.JScrollPane(table);
+        sp.setPreferredSize(new Dimension(520, 300));
+        p.add(sp, BorderLayout.CENTER);
+        p.add(bottom, BorderLayout.SOUTH);
+        while (true) {
+            int answer = JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), p, "Send at Random (Chances)", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (answer != JOptionPane.OK_OPTION) return null;
+            if (table.isEditing()) table.getCellEditor().stopCellEditing();
+            Chances c = new Chances();
+            Object v = signal.getEditor().getItem();
+            c.signal = v == null ? "" : v.toString().trim();
+            List<Float> ws = new ArrayList<>();
+            for (int r = 0; r < model.getRowCount(); r++) if (Boolean.TRUE.equals(model.getValueAt(r, 0))) {
+                float w = ((Number) model.getValueAt(r, 3)).floatValue();
+                if (w <= 0) continue;
+                c.things.add(all.get(r));
+                ws.add(w);
+            }
+            c.weights = new float[ws.size()];
+            for (int i = 0; i < ws.size(); i++) c.weights[i] = ws.get(i);
+            c.nothing = ((Number) nothing.getValue()).floatValue();
+            if (!c.signal.isEmpty() && !c.things.isEmpty()) return c;
+            JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this), c.signal.isEmpty() ? "Name the signal to send." : "Tick at least one thing, with a weight above 0.");
+        }
+    }
+
+    /** Adds a chance to a rule: it also sends a signal to one thing picked at random (asked in the chance window). */
+    private void addChances(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, HandlerConfig[] all, int at) {
+        Chances c = askChances(src, scene, cfg);
+        if (c == null) return;
+        done(WireModel.addRandomPick(scene, cfg, src, all, at, c.signal, c.things, c.weights, c.nothing));
+    }
+
+    /** A connection that reaches nothing: a thing chosen from the list is made to reach it (given its tag). */
+    private void chooseToReach(final WireModel.Slot slot, final WireModel.Link link) {
+        ConfigManager cfg = _editor.getConfigManager();
+        TudeySceneModel scene = host.scene();
+        Choice c = new ConnectDialog(SwingUtilities.getWindowAncestor(this), slot, link, scene, cfg, null).ask();
+        if (c == null) return;
+        if (c.pick) {
+            pickToReach(slot, link);
+            return;
+        }
+        if (!c.targets.isEmpty() && c.targets.get(0).entry != null) done(WireModel.reachWith(scene, cfg, slot, link, c.targets.get(0).entry));
+    }
+
+    /** A connection that reaches nothing: the thing clicked in the scene is made to reach it (given its tag). */
+    private void pickToReach(final WireModel.Slot slot, final WireModel.Link link) {
+        picking = chosen -> done(WireModel.reachWith(host.scene(), _editor.getConfigManager(), slot, link, chosen));
+        lightUp();
+        say("Click the thing that should get the tag \u201c" + link.hop.tag + "\u201d (everything outlined in green can be). Click anywhere else to cancel.");
+    }
+
     /** The menu items for one connection: change it, its timer, remove it (when the send can be changed). */
     private void linkItems(javax.swing.JPopupMenu m, final WireModel.Slot slot, final WireModel.Link link, final TudeySceneModel scene, final ConfigManager cfg) {
         if (!slot.editable()) return;
@@ -1119,7 +1355,10 @@ public final class WireTool extends EditorTool {
         for (WireModel.Slot s : slots) if (s instanceof WireModel.HandlerSlot && ((WireModel.HandlerSlot) s).index == i) wired = s;
         List<WireModel.Link> links = wired == null ? new ArrayList<>() : wired.links(scene, cfg);
         boolean onlySignals = wired != null && !links.isEmpty() && wired.other(scene, cfg) == null && only == null;
+        List<WireModel.Link> rest = links;
         if (!onlySignals) {
+            // a send to tagged things is one line with what it reaches: "Send [signal] to [thing], [thing]"; its connections are not listed again
+            List<WireModel.Link> used = new ArrayList<>();
             List<Logic.Line> lines = Logic.does(Logic.action(h));
             int shown = 0;
             for (Logic.Line l : lines) {
@@ -1127,11 +1366,14 @@ public final class WireTool extends EditorTool {
                     body.add(Ui.text("...and " + (lines.size() - 14) + " more steps.", Ui.Role.MUTED));
                     break;
                 }
-                body.add(line(l.depth, l.kind, l.text));
+                if (l.kind == Logic.Kind.SIGNAL && l.tag != null && wired != null) body.add(sendLine(l, src, wired, links, used, scene, cfg));
+                else body.add(line(l.depth, l.kind, l.text));
             }
-            if (!links.isEmpty()) body.add(Ui.text("Connections", Ui.Role.SMALL));
+            rest = new ArrayList<>(links);
+            rest.removeAll(used);
+            if (!rest.isEmpty()) body.add(Ui.text("Connections", Ui.Role.SMALL));
         }
-        if (wired != null) linkLines(body, src, wired, links, scene, cfg);
+        if (wired != null && !rest.isEmpty()) linkLines(body, src, wired, rest, scene, cfg);
         linkRowsShown += links.size();
         // the rule folds to its "when" line (its buttons stay)
         body.remove(head);
@@ -1144,6 +1386,8 @@ public final class WireTool extends EditorTool {
             final WireModel.Slot slot = s;
             acts.add(0, Ui.icon(Ui.Glyph.LINK, () -> pick(slot, null), "Make this rule send a signal to something by clicking it in the scene."));
         }
+        if (h instanceof HandlerConfig.ActionHandlerConfig) acts.add(acts.size() - 1, Ui.icon(Ui.Glyph.DICE, () -> addChances(src, scene, cfg, all, at),
+            "Send at random: the rule also sends a signal to one of the things you choose, picked by chance (each with a weight, and a chance of nothing)."));
         acts.add(Ui.icon(Ui.Glyph.NOTE_PAD, () -> {
             List<HandlerConfig> next = new ArrayList<>(java.util.Arrays.asList(all));
             next.add(at + 1, (HandlerConfig) all[at].clone());
@@ -1254,6 +1498,19 @@ public final class WireTool extends EditorTool {
             next[all.length] = h;
             editRule(src, scene, cfg, next, all.length, true);
         }, null, src);
+        // the same kinds of rule, made to send a signal to one of several things picked by chance
+        javax.swing.JMenu chance = new javax.swing.JMenu("Send at Random (Chances)...");
+        chance.setIcon(Ui.Glyph.DICE.icon(14, Ui.Tone.ACCENT));
+        ruleKinds(chance::add, scene, cfg, h -> {
+            Chances c = askChances(src, scene, cfg);
+            if (c == null) return;
+            HandlerConfig[] all = WireModel.logicOf(src, cfg);
+            HandlerConfig[] next = java.util.Arrays.copyOf(all, all.length + 1);
+            next[all.length] = h;
+            done(WireModel.addRandomPick(scene, cfg, src, next, all.length, c.signal, c.things, c.weights, c.nothing));
+        }, null, src);
+        m.addSeparator();
+        m.add(chance);
         m.show(under, 0, under.getHeight());
     }
 

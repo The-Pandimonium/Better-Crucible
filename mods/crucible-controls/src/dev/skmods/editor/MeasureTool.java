@@ -202,16 +202,33 @@ final class MeasureTool extends PanelTool {
         if (len < 0.01f) return out;
         float ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
         float[] ax = axes != null ? axes : new float[] {1f, 0f, 0f, 0f, 0f, 1f};
+        for (float[] n : numberSpots(a, b, z, ax)) text(out, n.length > 5 ? String.format(Locale.ROOT, "%.1f", n[4]) : String.valueOf((int) n[4]), n[0], n[1], n[2], ax);
+        return out;
+    }
+
+    /** Where the ruler's numbers are: {x, y, z of the middle, width, the number}; the whole length past the end last (6 values: its number, then 1). */
+    static List<float[]> numberSpots(float[] a, float[] b, float z, float[] ax) {
+        List<float[]> out = new ArrayList<>();
+        float dx = b[0] - a[0], dy = b[1] - a[1];
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 0.01f) return out;
+        float ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
         int step = len > 400f ? 100 : len > 100f ? 25 : len > 40f ? 10 : len > 15f ? 5 : 1;
         for (int n = 0; n <= len; n += step) {
             float half = n % 10 == 0 ? 0.9f : n % 5 == 0 ? 0.6f : 0.3f;
             float off = half + 0.2f + 0.45f; // clear of the tick, on each side
-            float px = a[0] + ux * n, py = a[1] + uy * n;
-            text(out, String.valueOf(n), px + nx * off, py + ny * off, z + 0.4f, ax);
-            text(out, String.valueOf(n), px - nx * off, py - ny * off, z + 0.4f, ax);
+            float px = a[0] + ux * n, py = a[1] + uy * n, w = textWidth(String.valueOf(n));
+            out.add(new float[] {px + nx * off, py + ny * off, z + 0.4f, w, n});
+            out.add(new float[] {px - nx * off, py - ny * off, z + 0.4f, w, n});
         }
-        text(out, String.format(Locale.ROOT, "%.1f", len), b[0] + ux * 1.6f, b[1] + uy * 1.6f, z + 0.4f, ax);
+        String total = String.format(Locale.ROOT, "%.1f", len);
+        out.add(new float[] {b[0] + ux * 1.6f, b[1] + uy * 1.6f, z + 0.4f, textWidth(total), len, 1});
         return out;
+    }
+
+    private static float textWidth(String text) {
+        float advance = 0.48f, width = 0.34f;
+        return text.length() * advance - (advance - width);
     }
 
     /** One text, centred on a point, standing in the plane the camera looks at. */
@@ -245,17 +262,34 @@ final class MeasureTool extends PanelTool {
             .between(pz + ax[2] * x1 + ax[5] * y1, pz + ax[2] * x2 + ax[5] * y2));
     }
 
-    /** The boxes of numbers in the view, as the gizmo's: the distance at the middle of the line, and how far along X, Y and Z by the end. */
+    /** The box of numbers in the view, as the gizmo's: how far along X, Y and Z, and the distance; halfway along the line, under the ruler's numbers. */
     java.util.List<Gizmo.Tag> tags() {
         if (a == null || b == null) return null;
         float z = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(_editor.getGrid().getElevation()) + 0.3f;
         float dx = b[0] - a[0], dy = b[1] - a[1];
         double d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.01) return null;
+        // halfway along the line, under the ruler's numbers on the side nearer the bottom of the view: the numbers stand clear of the longest tick
+        // (0.9 from the line, then 0.65 to their middle) and are 0.6 high, standing up from 0.4 over the line
+        double nx = -dy / d, ny = dx / d, off = 0.9 + 0.65;
+        double mx = (a[0] + b[0]) / 2.0, my = (a[1] + b[1]) / 2.0;
+        float[] ax = host.cameraAxes();
+        double ux = ax == null ? 0 : ax[3], uy = ax == null ? 0 : ax[4], uz = ax == null ? 1 : ax[5]; // the camera's up, in the world
+        double bottom = z + 0.4 - 0.3 * uz;
+        double side = (nx * ux + ny * uy) > 0 ? -1 : 1; // the side whose numbers are lower on the screen
+        double[] under = {mx + side * nx * off - 0.3 * ux, my + side * ny * off - 0.3 * uy, bottom};
+        float[] axes = ax != null ? ax : new float[] {1f, 0f, 0f, 0f, 0f, 1f};
+        java.util.List<double[]> bottoms = new ArrayList<>();
+        for (float[] n : numberSpots(a, b, z, axes)) {
+            double half = n[3] / 2;
+            for (int s = -1; s <= 1; s += 2) {
+                bottoms.add(new double[] {n[0] + s * half * axes[0] - 0.3 * axes[3], n[1] + s * half * axes[1] - 0.3 * axes[4], n[2] + s * half * axes[2] - 0.3 * axes[5]});
+            }
+        }
         java.util.List<Gizmo.Tag> out = new ArrayList<>();
-        out.add(new Gizmo.Tag(new double[] {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, z}, java.util.List.of(new Gizmo.Run(String.format(Locale.ROOT, "%.2f", d), Gizmo.white())), true));
-        out.add(new Gizmo.Tag(new double[] {b[0], b[1], z}, java.util.List.of(new Gizmo.Run("X ", Gizmo.axisColour(0)), new Gizmo.Run(signed(dx) + "  ", Gizmo.white()),
+        out.add(new Gizmo.Tag(under, java.util.List.of(new Gizmo.Run("X ", Gizmo.axisColour(0)), new Gizmo.Run(signed(dx) + "  ", Gizmo.white()),
             new Gizmo.Run("Y ", Gizmo.axisColour(1)), new Gizmo.Run(signed(dy) + "  ", Gizmo.white()), new Gizmo.Run("Z ", Gizmo.axisColour(2)),
-            new Gizmo.Run(signed(0) + "  ", Gizmo.white()), new Gizmo.Run("= " + String.format(Locale.ROOT, "%.2f", d), Gizmo.white())), false));
+            new Gizmo.Run(signed(0) + "  ", Gizmo.white()), new Gizmo.Run("= " + String.format(Locale.ROOT, "%.2f", d), Gizmo.white())), Gizmo.Tag.BELOW, bottoms));
         return out;
     }
 

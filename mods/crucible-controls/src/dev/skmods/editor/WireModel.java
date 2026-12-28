@@ -1579,7 +1579,61 @@ final class WireModel {
 
     /** Puts a whole new list of handlers in a thing (its logic: a rule added, changed, moved or taken away), as one change. */
     static Change setHandlers(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry owner, HandlerConfig[] next, String note) {
+        return setHandlers(new Change(), scene, cfg, owner, next, note);
+    }
+
+    /**
+     * A chance in a rule: the rule also picks one of these things at random, by their weights, and sends it the signal (with a weight for sending
+     * nothing, when that is above 0). Things with no tag are given one; the pick is added after what the rule does already.
+     */
+    static Change addRandomPick(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry owner, HandlerConfig[] all, int rule, String signal, List<TudeySceneModel.Entry> things,
+            float[] weights, float nothing) {
         Change change = new Change();
+        if (all == null || rule < 0 || rule >= all.length || !(all[rule] instanceof HandlerConfig.ActionHandlerConfig)) {
+            change.notes.add("not changed: that rule does nothing it can add to");
+            return change;
+        }
+        List<Target> asked = new ArrayList<>();
+        for (TudeySceneModel.Entry t : things) asked.add(new Target(t, null, signal));
+        List<Target> ready = prepare(scene, cfg, null, owner, asked, change);
+        List<ActionConfig.WeightedAction> picks = new ArrayList<>();
+        for (int i = 0; i < ready.size(); i++) {
+            ActionConfig.WeightedAction w = new ActionConfig.WeightedAction();
+            w.weight = weights[i];
+            w.action = build(new ArrayList<>(), java.util.Collections.singletonList(new Hop(signal, ready.get(i).tag, 0, 0)));
+            picks.add(w);
+        }
+        if (nothing > 0) {
+            ActionConfig.WeightedAction w = new ActionConfig.WeightedAction();
+            w.weight = nothing;
+            w.action = emptyAction();
+            picks.add(w);
+        }
+        ActionConfig.Random random = new ActionConfig.Random();
+        random.actions = picks.toArray(new ActionConfig.WeightedAction[0]);
+        HandlerConfig[] next = all.clone();
+        HandlerConfig.ActionHandlerConfig h = (HandlerConfig.ActionHandlerConfig) all[rule].clone();
+        ActionConfig now = h.action;
+        if (now == null || (now instanceof ActionConfig.Compound c && c.actions.length == 0)) {
+            h.action = random;
+        } else if (now instanceof ActionConfig.Compound c) {
+            ActionConfig.Compound more = (ActionConfig.Compound) c.clone();
+            more.actions = java.util.Arrays.copyOf(c.actions, c.actions.length + 1);
+            more.actions[c.actions.length] = random;
+            h.action = more;
+        } else {
+            ActionConfig.Compound more = new ActionConfig.Compound();
+            more.actions = new ActionConfig[] {now, random};
+            h.action = more;
+        }
+        next[rule] = (HandlerConfig) h;
+        float total = nothing;
+        for (float w : weights) total += w;
+        return setHandlers(change, scene, cfg, owner, next, "the rule picks one of " + things.size() + " thing" + (things.size() == 1 ? "" : "s") + " at random to send "
+            + signal + (nothing > 0 ? String.format(java.util.Locale.ROOT, " (nothing %.0f%% of the time)", 100 * nothing / total) : ""));
+    }
+
+    static Change setHandlers(Change change, TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry owner, HandlerConfig[] next, String note) {
         String param = handlersParam(owner, cfg);
         if (param == null) {
             change.notes.add("not changed: " + describe(owner, cfg) + " has no logic to change");
@@ -2263,6 +2317,71 @@ final class WireModel {
             out.add(new Target(t.entry, tag, t.signal));
         }
         return out;
+    }
+
+    /**
+     * Makes a connection that reaches nothing reach this thing. A thing with no tag is given the tag sent to (nothing else changes); one with a tag
+     * keeps it, and the send is made to send to that tag instead: in a rule, wherever the send is in its action (in a random pick or an "otherwise"
+     * as well), and elsewhere as the connection is changed.
+     */
+    static Change reachWith(TudeySceneModel scene, ConfigManager cfg, Slot slot, Link link, TudeySceneModel.Entry thing) {
+        Change change = new Change();
+        String cur = tagOf(thing, cfg);
+        Control ctl = tagControl(thing, cfg);
+        if (ctl != null && (cur == null || cur.isEmpty())) {
+            ctl.write(copyIn(change, thing), link.hop.tag);
+            change.notes.add("gave " + describe(thing, cfg) + " the tag " + link.hop.tag);
+            return change;
+        }
+        if (cur == null || cur.isEmpty()) {
+            change.notes.add("not changed: " + describe(thing, cfg) + " cannot be given a tag");
+            return change;
+        }
+        if (slot instanceof HandlerSlot hs) {
+            TudeySceneModel.Entry owner = slot.owner(scene);
+            HandlerConfig[] all = logicOf(owner, cfg);
+            if (all != null && hs.index >= 0 && hs.index < all.length && all[hs.index] instanceof HandlerConfig.ActionHandlerConfig) {
+                HandlerConfig[] next = all.clone();
+                HandlerConfig.ActionHandlerConfig h = (HandlerConfig.ActionHandlerConfig) all[hs.index].clone();
+                int n = retag(h.action, link.hop.signal, link.hop.tag, cur, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+                if (n > 0) {
+                    next[hs.index] = (HandlerConfig) h;
+                    return setHandlers(change, scene, cfg, owner, next, "the rule sends " + link.hop.signal + " to " + describe(thing, cfg) + " (its tag " + cur + ") instead of "
+                        + link.hop.tag + ", which nothing has");
+                }
+            }
+        }
+        if (link.branch == null && slot.editable()) return replace(scene, cfg, slot, link, new Target(thing, null, link.hop.signal));
+        change.notes.add("not changed: the send could not be found to change (change it in the rule)");
+        return change;
+    }
+
+    /** In an action (and everything inside it), sends of this signal to {@code from} are made to send to {@code to}; how many there were. */
+    private static int retag(Object o, String signal, String from, String to, Set<Object> seen) {
+        if (o == null || !seen.add(o)) return 0;
+        if (o instanceof ActionConfig.Signal s && signal.equals(s.name) && s.target instanceof TargetConfig.Tagged t && from.equals(t.tag)) {
+            t.tag = to;
+            return 1;
+        }
+        if (o instanceof Object[] arr) {
+            int n = 0;
+            for (Object x : arr) n += retag(x, signal, from, to, seen);
+            return n;
+        }
+        if (!o.getClass().getName().startsWith("com.threerings.tudey.config.")) return 0;
+        int n = 0;
+        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) continue;
+                try {
+                    f.setAccessible(true);
+                    n += retag(f.get(o), signal, from, to, seen);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // a field that cannot be read holds no send
+                }
+            }
+        }
+        return n;
     }
 
     /** Adds connections to a slot. */
