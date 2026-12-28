@@ -70,7 +70,11 @@ public final class Controls {
         STAMP_LEFT("Placing", "Rotate what you are placing, back", Kind.KEY),
         STAMP_RIGHT("Placing", "Rotate what you are placing, forward", Kind.KEY),
         STAMP_LEFT_FINE("Placing", "Rotate what you are placing by 5 degrees, back", Kind.KEY),
-        STAMP_RIGHT_FINE("Placing", "Rotate what you are placing by 5 degrees, forward", Kind.KEY);
+        STAMP_RIGHT_FINE("Placing", "Rotate what you are placing by 5 degrees, forward", Kind.KEY),
+        GIZMO_TOGGLE("Gizmo", "Turn the gizmo on and off", Kind.KEY),
+        GIZMO_MOVE("Gizmo", "Gizmo: Move", Kind.KEY),
+        GIZMO_ROTATE("Gizmo", "Gizmo: Rotate", Kind.KEY),
+        GIZMO_SCALE("Gizmo", "Gizmo: Scale", Kind.KEY);
 
         public final String group, title;
         public final Kind kind;
@@ -247,6 +251,10 @@ public final class Controls {
         p.of(Act.STAMP_RIGHT).add(Binding.key(KeyEvent.VK_E, 0));
         p.of(Act.STAMP_LEFT_FINE).add(Binding.key(KeyEvent.VK_Q, InputEvent.SHIFT_DOWN_MASK));
         p.of(Act.STAMP_RIGHT_FINE).add(Binding.key(KeyEvent.VK_E, InputEvent.SHIFT_DOWN_MASK));
+        p.of(Act.GIZMO_TOGGLE).add(Binding.key(KeyEvent.VK_G, 0));
+        p.of(Act.GIZMO_MOVE).add(Binding.key(KeyEvent.VK_1, 0));
+        p.of(Act.GIZMO_ROTATE).add(Binding.key(KeyEvent.VK_2, 0));
+        p.of(Act.GIZMO_SCALE).add(Binding.key(KeyEvent.VK_3, 0));
         // the arrow keys are the camera's now: the grid goes up and down on the page keys (the selection keeps the editor's Ctrl + Up / Down)
         p.accel.put("View/Raise Grid", KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_UP, 0));
         p.accel.put("View/Lower Grid", KeyStroke.getKeyStroke(KeyEvent.VK_PAGE_DOWN, 0));
@@ -273,7 +281,11 @@ public final class Controls {
                 Profile p = new Profile(n.get("name", name), false, true);
                 for (Act a : Act.values()) {
                     String s = n.get("a." + a.name(), null);
-                    if (s == null) continue;
+                    if (s == null) {
+                        // an action newer than the profile (saved before it existed): the New profile's keys for it
+                        p.of(a).addAll(fresh().of(a));
+                        continue;
+                    }
                     List<Binding> list = p.of(a);
                     for (String one : s.split(";")) {
                         Binding b = one.isEmpty() ? null : Binding.load(one);

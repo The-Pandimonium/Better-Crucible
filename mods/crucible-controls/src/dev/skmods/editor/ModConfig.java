@@ -239,7 +239,7 @@ public final class ModConfig {
                 Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
                 synchronized (props) {
                     try (OutputStream out = Files.newOutputStream(tmp)) {
-                        props.store(new java.io.OutputStreamWriter(out, java.nio.charset.StandardCharsets.UTF_8), "Crucible Editor Controls: settings (the controls profiles, the tool layout, the toggles of the menus)");
+                        props.store(new java.io.OutputStreamWriter(out, java.nio.charset.StandardCharsets.UTF_8), "Better Crucible: settings (the controls profiles, the tool layout, the toggles of the menus)");
                     }
                 }
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);

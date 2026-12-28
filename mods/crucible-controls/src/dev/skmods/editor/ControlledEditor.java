@@ -142,6 +142,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                     case STAMP_RIGHT: if (first) rotateStamp(1, false); break;
                     case STAMP_LEFT_FINE: if (first) rotateStamp(-1, true); break;
                     case STAMP_RIGHT_FINE: if (first) rotateStamp(1, true); break;
+                    case GIZMO_TOGGLE: case GIZMO_MOVE: case GIZMO_ROTATE: case GIZMO_SCALE: if (first) gizmoAct(act); break;
                     default: break;
                 }
                 // a modifier key still goes on to the editor, which keeps its own count of them
@@ -1485,7 +1486,10 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (errors != null) errors.compositeHighlight();
         if (wire != null) wire.compositeHighlight();
         if (panelTools != null) for (PanelTool t : panelTools) t.compositeHighlight();
-        if (gizmo != null) gizmo.composite();
+        if (gizmo != null) {
+            gizmo.tags(measure != null && _activeTool == measure ? measure.tags() : null); // the Measure tool's numbers, in the gizmo's boxes
+            gizmo.composite();
+        }
     }
 
     /** What is selected is counted in the menu bar (the editor outlines it in the scene itself). */
@@ -1774,6 +1778,18 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
     private Gizmo gizmo;
     private int gizmoStep;
+
+    /** A key of the gizmo (G: on and off; 1, 2, 3: Move, Rotate, Scale, which tiles in the selection do not allow). */
+    void gizmoAct(Controls.Act act) {
+        if (gizmo == null) return;
+        switch (act) {
+            case GIZMO_TOGGLE: gizmo.setEnabled(!gizmo.enabled()); break;
+            case GIZMO_MOVE: gizmo.setMode(Gizmo.Mode.MOVE); break;
+            case GIZMO_ROTATE: gizmo.setMode(Gizmo.Mode.ROTATE); break;
+            case GIZMO_SCALE: if (gizmo.canScale()) gizmo.setMode(Gizmo.Mode.SCALE); break;
+            default: break;
+        }
+    }
     private final java.awt.event.MouseAdapter gizmoMouse = new java.awt.event.MouseAdapter() {
         @Override
         public void mousePressed(MouseEvent e) {
@@ -1892,37 +1908,89 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             }
 
             private final java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> previewTaken = new java.util.LinkedHashMap<>();
-            private final ArrayList<Object> previewLaid = new ArrayList<>();
+            private final java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> previewLaid = new java.util.LinkedHashMap<>();
             private final java.util.HashMap<Object, Integer> previewLayers = new java.util.HashMap<>();
+            private final java.util.HashMap<Object, com.threerings.opengl.gui.e.Rectangle> previewRegions = new java.util.HashMap<>();
 
+            /**
+             * Shows the tiles where the drag would put them. Only what changed since the last step is touched: the tiles laid as they were stay, what
+             * is no longer under one comes back, and only the new places are taken and laid (taking a tile from the scene and laying one are slow: the
+             * scene makes or drops its models).
+             */
             @Override
             public void previewTiles(Object[] oldKeys, com.threerings.tudey.data.TudeySceneModel.Entry[] tiles) {
                 if (_scene == null) return;
-                clearPreview();
-                // the tiles of the selection are taken away, then each one is laid where it would be, taking what is under it
-                for (Object key : oldKeys) takeForPreview(key);
                 com.threerings.config.ConfigManager cm = getConfigManager();
+                java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> want = new java.util.LinkedHashMap<>();
+                ArrayList<com.threerings.opengl.gui.e.Rectangle> regions = new ArrayList<>();
                 for (com.threerings.tudey.data.TudeySceneModel.Entry e : tiles) {
-                    com.threerings.tudey.data.TudeySceneModel.TileEntry tile = (com.threerings.tudey.data.TudeySceneModel.TileEntry) e;
-                    com.threerings.opengl.gui.e.Rectangle region = new com.threerings.opengl.gui.e.Rectangle();
-                    tile.getRegion(tile.getConfig(cm), region);
-                    ArrayList<com.threerings.tudey.data.TudeySceneModel.TileEntry> under = new ArrayList<>();
-                    _scene.getTileEntries(region, under);
-                    for (com.threerings.tudey.data.TudeySceneModel.TileEntry u : under) takeForPreview(u.getKey());
+                    want.put(e.getKey(), e);
+                    regions.add(regionOf(e, cm));
+                }
+                // the tiles laid that are not wanted as they are go
+                for (java.util.Iterator<java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry>> it = previewLaid.entrySet().iterator(); it.hasNext();) {
+                    java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry> m = it.next();
+                    com.threerings.tudey.data.TudeySceneModel.Entry w = want.get(m.getKey());
+                    if (w == null || !w.equals(m.getValue())) {
+                        _scene.removeEntry(m.getKey());
+                        it.remove();
+                    }
+                }
+                // what was taken and is neither of the selection nor under a tile to lay comes back
+                java.util.HashSet<Object> sel = new java.util.HashSet<>(java.util.Arrays.asList(oldKeys));
+                for (java.util.Iterator<java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry>> it = previewTaken.entrySet().iterator(); it.hasNext();) {
+                    java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry> m = it.next();
+                    Object key = m.getKey();
+                    if (sel.contains(key) || want.containsKey(key)) continue;
+                    com.threerings.opengl.gui.e.Rectangle r = previewRegions.get(key);
+                    boolean under = false;
+                    if (r != null) for (com.threerings.opengl.gui.e.Rectangle w : regions) if (overlaps(r, w)) {
+                        under = true;
+                        break;
+                    }
+                    if (under) continue;
+                    Integer layer = previewLayers.remove(key);
+                    previewRegions.remove(key);
+                    _scene.addEntry(m.getValue(), layer == null ? 0 : layer, false);
+                    it.remove();
+                }
+                // the selection's own tiles and whatever is under the tiles to lay are taken (not the tiles laid already)
+                for (Object key : oldKeys) takeForPreview(key, cm);
+                ArrayList<com.threerings.tudey.data.TudeySceneModel.TileEntry> under = new ArrayList<>();
+                for (com.threerings.opengl.gui.e.Rectangle r : regions) {
+                    under.clear();
+                    _scene.getTileEntries(r, under);
+                    for (com.threerings.tudey.data.TudeySceneModel.TileEntry u : under) if (!previewLaid.containsKey(u.getKey())) takeForPreview(u.getKey(), cm);
                 }
                 for (com.threerings.tudey.data.TudeySceneModel.Entry e : tiles) {
-                    if (_scene.getEntry(e.getKey()) != null) takeForPreview(e.getKey());
-                    if (_scene.addEntry(e, 0, false)) previewLaid.add(e.getKey());
+                    if (previewLaid.containsKey(e.getKey())) continue;
+                    if (_scene.getEntry(e.getKey()) != null) takeForPreview(e.getKey(), cm);
+                    if (_scene.addEntry(e, 0, false)) previewLaid.put(e.getKey(), e);
                 }
             }
 
-            private void takeForPreview(Object key) {
+            private com.threerings.opengl.gui.e.Rectangle regionOf(com.threerings.tudey.data.TudeySceneModel.Entry e, com.threerings.config.ConfigManager cm) {
+                com.threerings.opengl.gui.e.Rectangle region = new com.threerings.opengl.gui.e.Rectangle();
+                if (e instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry) {
+                    com.threerings.tudey.data.TudeySceneModel.TileEntry tile = (com.threerings.tudey.data.TudeySceneModel.TileEntry) e;
+                    tile.getRegion(tile.getConfig(cm), region);
+                }
+                return region;
+            }
+
+            private boolean overlaps(com.threerings.opengl.gui.e.Rectangle a, com.threerings.opengl.gui.e.Rectangle b) {
+                return a.width > 0 && b.width > 0 && a.intValue < b.intValue + b.width && b.intValue < a.intValue + a.width && a.intValue2 < b.intValue2 + b.height
+                        && b.intValue2 < a.intValue2 + a.height;
+            }
+
+            private void takeForPreview(Object key, com.threerings.config.ConfigManager cm) {
                 if (previewTaken.containsKey(key)) return;
                 int layer = _scene.getLayer(key);
                 com.threerings.tudey.data.TudeySceneModel.Entry was = _scene.removeEntry(key);
                 if (was != null) {
                     previewTaken.put(key, was);
                     previewLayers.put(key, layer);
+                    previewRegions.put(key, regionOf(was, cm));
                 }
             }
 
@@ -1931,9 +1999,11 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                 if (_scene == null) {
                     previewTaken.clear();
                     previewLaid.clear();
+                    previewLayers.clear();
+                    previewRegions.clear();
                     return;
                 }
-                for (Object key : previewLaid) _scene.removeEntry(key);
+                for (Object key : previewLaid.keySet()) _scene.removeEntry(key);
                 previewLaid.clear();
                 for (java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry> t : previewTaken.entrySet()) {
                     Integer layer = previewLayers.get(t.getKey());
@@ -1941,6 +2011,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                 }
                 previewTaken.clear();
                 previewLayers.clear();
+                previewRegions.clear();
             }
 
             @Override
@@ -1962,6 +2033,9 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                 for (com.threerings.tudey.data.TudeySceneModel.Entry s : getSelection()) {
                     if (!(s instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry)) keep.add(s);
                 }
+                // the tiles leave the selection first: the editor takes each removed entry out of its selection by selecting all the rest again, which
+                // with hundreds of tiles selected is most of the time of the move
+                setSelection(keep.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
                 // the steps of the editor's own operations belong to the step of the drag, whatever the editor did with its counter since
                 int was = _editId;
                 _editId = gizmoStep;

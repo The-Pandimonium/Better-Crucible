@@ -808,6 +808,8 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         totalAngle = 0;
         lastTransform = null;
         liveCount = 0;
+        ghost = null;
+        appliedSig = null;
         switch (h.kind) {
             case AXIS:
                 startT = rayToLine(o, d, pivot0, AXES[h.axis]);
@@ -978,6 +980,60 @@ final class Gizmo implements MouseListener, MouseMotionListener {
     private void apply(MouseEvent e, boolean last) {
         Transform3D t = transformAt(e);
         if (t == null) return;
+        applyTransform(t, last);
+    }
+
+    /** What the last step of the drag applied (the handle and its amount), so a step that changes nothing is skipped. */
+    private String appliedSig;
+
+    /** For the checks: a whole drag of everything selected, through these amounts (moved along X, or turned around Z); the milliseconds of each step. */
+    long[] perfDrag(Mode kind, double[] amounts) {
+        TudeySceneModel.Entry[] sel = host.selection();
+        Selected s = selected(sel);
+        dragSelected = s;
+        pivot0 = s.pivot.clone();
+        original = new TudeySceneModel.Entry[sel.length];
+        keys = new Object[sel.length];
+        anyTile = false;
+        for (int i = 0; i < sel.length; i++) {
+            original[i] = (TudeySceneModel.Entry) sel[i].clone();
+            keys[i] = sel[i].getKey();
+            anyTile |= sel[i] instanceof TudeySceneModel.TileEntry;
+        }
+        dragScene = host.scene();
+        grabbed = kind == Mode.MOVE ? new Handle(Kind.AXIS, 0, 0, 0) : new Handle(Kind.RING, 2, 0, 0);
+        lastScale = 1;
+        stretchAxis = -1;
+        liveCount = 0;
+        ghost = null;
+        appliedSig = null;
+        lastTransform = null;
+        dragging = true;
+        host.newStep();
+        long[] ms = new long[amounts.length];
+        try {
+            for (int i = 0; i < amounts.length; i++) {
+                long t0 = System.nanoTime();
+                snapping = snapOn;
+                lastDelta = kind == Mode.MOVE ? v(snap(amounts[i], groundStep(), false), 0, 0) : v(snap(amounts[i], turnStepRad(anyTile, snapping, turnStep), false), 0, 0);
+                lastTransform = build();
+                applyTransform(lastTransform, i == amounts.length - 1);
+                ms[i] = (System.nanoTime() - t0) / 1_000_000;
+            }
+        } finally {
+            dragging = false;
+            grabbed = null;
+            original = null;
+            lastTransform = null;
+        }
+        return ms;
+    }
+
+    private void applyTransform(Transform3D t, boolean last) {
+        // the mouse moves far more often than a snapped amount changes: a step that lands where the last one did changes nothing
+        String sig = grabbed.kind + "/" + grabbed.axis + "/" + lastDelta[0] + "/" + lastDelta[1] + "/" + lastDelta[2] + "/" + lastScale + "/" + stretchAxis;
+        if (!last && sig.equals(appliedSig)) return;
+        appliedSig = sig;
         boolean scale = grabbed.kind == Kind.CUBE || grabbed.kind == Kind.CENTER;
         ConfigManager cm = host.config();
         boolean still = grabbed.kind == Kind.RING ? lastDelta[0] == 0 : scale ? lastScale == 1 : lastDelta[0] == 0 && lastDelta[1] == 0 && lastDelta[2] == 0;
@@ -1002,7 +1058,11 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 oldKeys.add(keys[i]);
                 if (!tiles[k++].getKey().equals(keys[i])) sameSquares = false;
             }
-            if (sameSquares && !previewing) {
+            if (tiles.length > LIVE_TILES) {
+                // many tiles: the scene is left as it is until the button is let go (taking tiles from it and laying them is slow, the more so the
+                // more there are); where they would go is drawn instead, as the outline of their squares
+                ghost = ghostCells(cm, tiles);
+            } else if (sameSquares && !previewing) {
                 List<TudeySceneModel.Entry> inPlace = new ArrayList<>(Arrays.asList(live));
                 inPlace.addAll(Arrays.asList(tiles));
                 live = inPlace.toArray(new TudeySceneModel.Entry[0]);
@@ -1029,6 +1089,54 @@ final class Gizmo implements MouseListener, MouseMotionListener {
             if (!moved.isEmpty()) host.moveTiles(oldKeys.toArray(), moved.toArray(new TudeySceneModel.Entry[0]));
         }
         say(t);
+    }
+
+    /** Above this many tiles a drag shows where they would go as an outline, and moves them only when the button is let go. */
+    static final int LIVE_TILES = 48;
+
+    /** The squares the dragged tiles would cover (x, y, height of the top), while there are too many to show in the scene; null otherwise. */
+    private volatile double[][] ghost;
+
+    private static double[][] ghostCells(ConfigManager cm, TudeySceneModel.Entry[] tiles) {
+        Map<Long, double[]> cells = new java.util.LinkedHashMap<>();
+        com.threerings.opengl.gui.e.Rectangle r = new com.threerings.opengl.gui.e.Rectangle();
+        for (TudeySceneModel.Entry e : tiles) {
+            TudeySceneModel.TileEntry t = (TudeySceneModel.TileEntry) e;
+            t.getRegion(t.getConfig(cm), r);
+            double z = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(t.getElevation());
+            for (int x = r.intValue; x < r.intValue + Math.max(1, r.width); x++) {
+                for (int y = r.intValue2; y < r.intValue2 + Math.max(1, r.height); y++) {
+                    long k = ((long) x << 32) ^ (y & 0xffffffffL);
+                    double[] c = cells.get(k);
+                    if (c == null) cells.put(k, new double[] {x, y, z});
+                    else c[2] = Math.max(c[2], z);
+                }
+            }
+        }
+        return cells.values().toArray(new double[0][]);
+    }
+
+    /** The outline of the squares the tiles would cover, and a light fill over them. */
+    private static void ghost(Prims p, double[][] cells) {
+        java.util.Set<Long> at = new java.util.HashSet<>();
+        for (double[] c : cells) at.add(((long) c[0] << 32) ^ ((long) c[1] & 0xffffffffL));
+        float[] fill = alpha(HOT, 0.22f), edge = alpha(HOT, 0.95f);
+        for (double[] c : cells) {
+            long x = (long) c[0], y = (long) c[1];
+            double z = c[2] + 0.02;
+            double[] a = v(x, y, z), b = v(x + 1, y, z), d = v(x + 1, y + 1, z), e = v(x, y + 1, z);
+            p.tri(fill, a, b, d);
+            p.tri(fill, a, d, e);
+            if (!at.contains(((x) << 32) ^ ((y - 1) & 0xffffffffL))) p.edged(edge, 1.6f, a, b);
+            if (!at.contains(((x + 1) << 32) ^ (y & 0xffffffffL))) p.edged(edge, 1.6f, b, d);
+            if (!at.contains(((x) << 32) ^ ((y + 1) & 0xffffffffL))) p.edged(edge, 1.6f, d, e);
+            if (!at.contains(((x - 1) << 32) ^ (y & 0xffffffffL))) p.edged(edge, 1.6f, e, a);
+        }
+    }
+
+    /** Scale can be chosen (nothing selected is a tile). */
+    boolean canScale() {
+        return !selectionHasTiles;
     }
 
     private static TudeySceneModel.Entry[] tilesOf(TudeySceneModel.Entry[] all) {
@@ -1069,6 +1177,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         grabbed = null;
         original = null;
         keys = null;
+        ghost = null;
         said(null);
     }
 
@@ -1240,10 +1349,11 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         GLYPHS.put('Y', new double[][] {{0, 0, 2, 3, 4, 0}, {2, 3, 2, 6}});
         GLYPHS.put('Z', new double[][] {{0, 0, 4, 0, 0, 6, 4, 6}});
         GLYPHS.put('/', new double[][] {{4, 0, 0, 6}});
+        GLYPHS.put('=', new double[][] {{0.4, 2, 3.6, 2}, {0.4, 4, 3.6, 4}});
     }
 
     /** A run of text in one colour. */
-    private record Run(String text, float[] colour) {
+    record Run(String text, float[] colour) {
     }
 
     private static final double GLYPH_PX = 2.0, ADVANCE = 6;
@@ -1436,6 +1546,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 }
             }
         }
+        if (dragging && ghost != null) ghost(p, ghost);
         if (dragging) progress(p, f, centre);
         return p;
     }
@@ -1521,6 +1632,44 @@ final class Gizmo implements MouseListener, MouseMotionListener {
             hover = null;
             pending = null;
         }
+        List<Tag> t = tags;
+        if (t != null && !t.isEmpty()) {
+            try {
+                View v = pending != null ? pendingView : view();
+                if (v != null) {
+                    Prims p = pending != null ? pending : new Prims();
+                    for (Tag tag : t) {
+                        double[] sp = screen(v, tag.at());
+                        if (sp == null) continue;
+                        double w = textWidth(tag.runs());
+                        label(p, sp[0] + (tag.centred() ? -w / 2 : 14), sp[1] + (tag.centred() ? -6 * GLYPH_PX / 2 : -6 * GLYPH_PX - 16), tag.runs());
+                    }
+                    pending = p;
+                    pendingView = v;
+                }
+            } catch (RuntimeException ex) {
+                System.err.println("[editor] could not draw the labels: " + ex);
+            }
+        }
+    }
+
+    /** A box of text other tools put in the view (the Measure tool's): by a point of the scene (above and right of it, or centred on it). */
+    record Tag(double[] at, List<Run> runs, boolean centred) {
+    }
+
+    private volatile List<Tag> tags;
+
+    /** The boxes of text to draw by points of the scene, whatever tool is chosen (null: none). */
+    void tags(List<Tag> t) {
+        tags = t;
+    }
+
+    static float[] axisColour(int axis) {
+        return AXIS_COLOR[axis];
+    }
+
+    static float[] white() {
+        return WHITE;
     }
 
     private Prims pending;
@@ -1549,7 +1698,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
     void drawNow() {
         Prims p = pending;
         View v = pendingView;
-        if (p == null || v == null || !enabled) return;
+        if (p == null || v == null) return; // pending is only kept while the gizmo is on, or for the labels of another tool
         int[] vp = new int[4];
         Object savedProgram = null;
         try {
@@ -1770,15 +1919,78 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         };
         refreshers.add(sync);
         sync.run();
+        javax.swing.JPanel body = new javax.swing.JPanel();
+        body.setOpaque(false);
+        body.setLayout(new javax.swing.BoxLayout(body, javax.swing.BoxLayout.Y_AXIS));
+        for (javax.swing.JComponent c : new javax.swing.JComponent[] {box, modes, steps, rules, status}) {
+            c.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+            body.add(c);
+        }
+        body.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        // the section folds: a "Transform" line that opens and closes it, as "How it works" does; one setting for the Select and Region tools
+        final Ui.Text header = Ui.text("Transform", Ui.Role.SMALL);
+        header.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        header.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 0, 2, 2));
+        header.setIconTextGap(4);
+        header.setToolTipText("Show or hide the gizmo's options");
+        header.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
         javax.swing.JPanel p = new javax.swing.JPanel();
         p.setOpaque(false);
         p.setLayout(new javax.swing.BoxLayout(p, javax.swing.BoxLayout.Y_AXIS));
-        for (javax.swing.JComponent c : new javax.swing.JComponent[] {box, modes, steps, rules, status}) {
-            c.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
-            p.add(c);
-        }
+        p.add(header);
+        p.add(body);
         p.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 4, 4));
+        Runnable show = () -> {
+            header.setIcon((transformOpen ? Ui.Glyph.CHEVRON_DOWN : Ui.Glyph.CHEVRON_RIGHT).icon(11, Ui.Tone.NEUTRAL));
+            body.setVisible(transformOpen);
+            p.revalidate();
+            p.repaint();
+        };
+        synchronized (FOLDS) {
+            FOLDS.add(new java.lang.ref.WeakReference<>(show));
+            folds.add(show); // held by this gizmo as long as its panels are
+        }
+        header.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                setTransformOpen(!transformOpen);
+            }
+        });
+        show.run();
         return p;
+    }
+
+    private static final java.util.List<java.lang.ref.WeakReference<Runnable>> FOLDS = new java.util.ArrayList<>();
+    private final java.util.List<Runnable> folds = new java.util.ArrayList<>();
+    private static boolean transformOpen = loadOpen();
+
+    private static boolean loadOpen() {
+        try {
+            return ModConfig.settings().getBoolean("transformOpen", true);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /** Opens or closes the Transform section of every tool's panel; remembered. */
+    static void setTransformOpen(boolean open) {
+        transformOpen = open;
+        try {
+            ModConfig.settings().putBoolean("transformOpen", open);
+        } catch (RuntimeException e) {
+            // kept for this session
+        }
+        synchronized (FOLDS) {
+            FOLDS.removeIf(w -> w.get() == null);
+            for (java.lang.ref.WeakReference<Runnable> w : FOLDS) {
+                Runnable r = w.get();
+                if (r != null) r.run();
+            }
+        }
+    }
+
+    static boolean transformOpen() {
+        return transformOpen;
     }
 
     /** For the checks: holds a drag still, as if a handle (MOVE: the X arrow; ROTATE: the Z ring; SCALE: the middle cube) had gone this far. */

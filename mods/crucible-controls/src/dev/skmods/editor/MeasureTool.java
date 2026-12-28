@@ -245,6 +245,25 @@ final class MeasureTool extends PanelTool {
             .between(pz + ax[2] * x1 + ax[5] * y1, pz + ax[2] * x2 + ax[5] * y2));
     }
 
+    /** The boxes of numbers in the view, as the gizmo's: the distance at the middle of the line, and how far along X, Y and Z by the end. */
+    java.util.List<Gizmo.Tag> tags() {
+        if (a == null || b == null) return null;
+        float z = com.threerings.tudey.util.TudeySceneMetrics.getTileZ(_editor.getGrid().getElevation()) + 0.3f;
+        float dx = b[0] - a[0], dy = b[1] - a[1];
+        double d = Math.sqrt(dx * dx + dy * dy);
+        java.util.List<Gizmo.Tag> out = new ArrayList<>();
+        out.add(new Gizmo.Tag(new double[] {(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, z}, java.util.List.of(new Gizmo.Run(String.format(Locale.ROOT, "%.2f", d), Gizmo.white())), true));
+        out.add(new Gizmo.Tag(new double[] {b[0], b[1], z}, java.util.List.of(new Gizmo.Run("X ", Gizmo.axisColour(0)), new Gizmo.Run(signed(dx) + "  ", Gizmo.white()),
+            new Gizmo.Run("Y ", Gizmo.axisColour(1)), new Gizmo.Run(signed(dy) + "  ", Gizmo.white()), new Gizmo.Run("Z ", Gizmo.axisColour(2)),
+            new Gizmo.Run(signed(0) + "  ", Gizmo.white()), new Gizmo.Run("= " + String.format(Locale.ROOT, "%.2f", d), Gizmo.white())), false));
+        return out;
+    }
+
+    private static String signed(double v) {
+        String s = String.format(Locale.ROOT, "%.2f", Math.abs(v) < 0.005 ? 0.0 : v);
+        return s.startsWith("-") ? s : "+" + s;
+    }
+
     @Override
     void compositeHighlight() {
         super.compositeHighlight();
