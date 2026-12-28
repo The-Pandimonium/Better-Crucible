@@ -81,7 +81,8 @@ final class DarkMetalTheme extends OceanTheme {
     /** A colour of the look's table in its dark form: lights become darks, dark texts become light, the rest stays. */
     private static Color tableColor(Object key, Color c) {
         String k = String.valueOf(key);
-        boolean text = k.endsWith("oreground") || k.endsWith("Text") || k.endsWith("text") || k.endsWith("TextColor") || k.endsWith("Color") && k.contains("ext");
+        boolean text = k.endsWith("oreground") || k.endsWith("Text") || k.endsWith("text") || k.endsWith("TextColor") || k.endsWith("Color") && k.contains("ext")
+            || k.endsWith("itleColor"); // the titles of borders (the editors make new ones whenever an entry is added or moved)
         Color n = c;
         if (text) {
             if (DarkMode.lum(c) < 120) n = lighten(c);

@@ -60,6 +60,15 @@ final class LayerEye {
                 onClick.run();
             }
         });
+        // what a click on the eye does, said when the pointer rests on it
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(header);
+        header.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            @Override
+            public void mouseMoved(java.awt.event.MouseEvent e) {
+                String tip = onClick != null && onEye(table, header, e.getPoint()) ? "Show all layers, or hide them all if all are shown (the base layer stays as it is)" : null;
+                if (!java.util.Objects.equals(tip, header.getToolTipText())) header.setToolTipText(tip);
+            }
+        });
         EyeRenderer r = new EyeRenderer(header.getDefaultRenderer());
         header.setDefaultRenderer(r);
         room(table);
