@@ -2,8 +2,23 @@
 
 ## Contributors
 
-* [The-Pandimonium](https://github.com/The-Pandimonium)
-* [Nonstop-98](https://github.com/Nonstop-98): the Replace tool's Delete all, and the vertical tool bar in as many columns as fit
+* [The-Pandimonium](https://github.com/The-Pandimonium): the mod itself
+* [Nonstop-98](https://github.com/Nonstop-98):
+  * **Gizmo:** handles on the selection in the Select and Region tools, to move, turn and resize it ([#10](https://github.com/The-Pandimonium/Better-Crucible/pull/10))
+  * **Selecting:** Shift and Ctrl to select several things in the Region and Select tools ([#11](https://github.com/The-Pandimonium/Better-Crucible/pull/11))
+  * **Replace tool:** Delete all ([#1](https://github.com/The-Pandimonium/Better-Crucible/pull/1))
+  * **Tool bar:** the vertical tool bar in as many columns as fit ([#1](https://github.com/The-Pandimonium/Better-Crucible/pull/1)), and an arrow to hide and show it ([#15](https://github.com/The-Pandimonium/Better-Crucible/pull/15))
+  * **Tools window:** drag tools to reorder them ([#13](https://github.com/The-Pandimonium/Better-Crucible/pull/13))
+  * **Layers:**
+    * Move Up / Move Down buttons, and drag to reorder, with Undo ([#4](https://github.com/The-Pandimonium/Better-Crucible/pull/4))
+    * a clearer visibility symbol that shows or hides all layers with a click ([#5](https://github.com/The-Pandimonium/Better-Crucible/pull/5))
+    * the order of its columns is saved ([#6](https://github.com/The-Pandimonium/Better-Crucible/pull/6))
+    * hidden layers are dimmed ([#7](https://github.com/The-Pandimonium/Better-Crucible/pull/7))
+    * drag over check boxes to toggle them, in the Layers list and the Tools window ([#13](https://github.com/The-Pandimonium/Better-Crucible/pull/13))
+  * **Number boxes:** a drag on the arrows is one step of Undo ([#14](https://github.com/The-Pandimonium/Better-Crucible/pull/14))
+  * **View:** Hide Config Words ([#3](https://github.com/The-Pandimonium/Better-Crucible/pull/3))
+  * **Themes:** speed-ups and fixes ([#8](https://github.com/The-Pandimonium/Better-Crucible/pull/8)), and more theme and UI fixes, including the Color Code box in every colour tab ([#12](https://github.com/The-Pandimonium/Better-Crucible/pull/12))
+  * **Marks:** the "Discard changes?" prompt no longer appears on maps with Marks ([#9](https://github.com/The-Pandimonium/Better-Crucible/pull/9))
 
 If your pull request is merged, you are added here with what you made.
 
