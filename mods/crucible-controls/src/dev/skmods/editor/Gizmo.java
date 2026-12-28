@@ -90,6 +90,130 @@ final class Gizmo implements MouseListener, MouseMotionListener {
             this.label = label;
             this.tip = tip;
         }
+
+        /**
+         * Its picture: the handle it puts in the scene, drawn as shapes (sharp at any scale of the screen), in the handles' colours (red X, green Y,
+         * blue Z). Move: three arrows from one corner; Rotate: the three rings around a ball; Scale: three axes ending in cubes.
+         */
+        javax.swing.Icon icon() {
+            final Mode m = this;
+            return new javax.swing.Icon() {
+                @Override
+                public int getIconWidth() {
+                    return 24;
+                }
+
+                @Override
+                public int getIconHeight() {
+                    return 24;
+                }
+
+                @Override
+                public void paintIcon(java.awt.Component c, java.awt.Graphics g0, int x, int y) {
+                    java.awt.Graphics2D g = (java.awt.Graphics2D) g0.create();
+                    g.translate(x, y);
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE);
+                    boolean off = c != null && !c.isEnabled();
+                    java.awt.Color red = tone(new java.awt.Color(235, 72, 64), off), green = tone(new java.awt.Color(80, 200, 90), off), blue = tone(new java.awt.Color(70, 150, 255), off);
+                    java.awt.Color core = tone(new java.awt.Color(235, 235, 235), off);
+                    // the origin of the axes, low and to the left; the third axis (Z) leans back up and to the right
+                    float ox = 6.5f, oy = 17.5f;
+                    switch (m) {
+                        case MOVE -> {
+                            // the plane handle between X and Y, faint
+                            g.setColor(new java.awt.Color(250, 205, 60, off ? 40 : 90));
+                            g.fill(new java.awt.geom.Rectangle2D.Float(ox, oy - 5.5f, 5.5f, 5.5f));
+                            arrow(g, blue, ox, oy, ox + 9.5f, oy - 9.5f);
+                            arrow(g, red, ox, oy, ox + 15f, oy);
+                            arrow(g, green, ox, oy, ox, oy - 15f);
+                            g.setColor(core);
+                            g.fill(new java.awt.geom.Ellipse2D.Float(ox - 1.8f, oy - 1.8f, 3.6f, 3.6f));
+                        }
+                        case ROTATE -> {
+                            float cx = 12f, cy = 12f, r = 9f;
+                            g.setColor(new java.awt.Color(255, 255, 255, off ? 15 : 30));
+                            g.fill(new java.awt.geom.Ellipse2D.Float(cx - r, cy - r, 2 * r, 2 * r));
+                            g.setStroke(new java.awt.BasicStroke(1.7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                            g.setColor(red); // the ring around X: seen edge on, tall and thin
+                            g.draw(new java.awt.geom.Ellipse2D.Float(cx - r * 0.38f, cy - r, 2 * r * 0.38f, 2 * r));
+                            g.setColor(blue); // around Z: flat and wide
+                            g.draw(new java.awt.geom.Ellipse2D.Float(cx - r, cy - r * 0.38f, 2 * r, 2 * r * 0.38f));
+                            g.setColor(green); // around Y: the outline, with the way it turns
+                            g.draw(new java.awt.geom.Arc2D.Float(cx - r, cy - r, 2 * r, 2 * r, 120, 290, java.awt.geom.Arc2D.OPEN));
+                            double a = Math.toRadians(120);
+                            float ax = cx + (float) (r * Math.cos(a)), ay = cy - (float) (r * Math.sin(a));
+                            java.awt.geom.Path2D.Float head = new java.awt.geom.Path2D.Float();
+                            head.moveTo(ax - 4.2f, ay - 1.2f);
+                            head.lineTo(ax + 1.8f, ay - 3.6f);
+                            head.lineTo(ax + 0.6f, ay + 2.8f);
+                            head.closePath();
+                            g.fill(head);
+                        }
+                        case SCALE -> {
+                            stroke(g, blue, ox, oy, ox + 9.5f, oy - 9.5f);
+                            stroke(g, red, ox, oy, ox + 13f, oy);
+                            stroke(g, green, ox, oy, ox, oy - 13f);
+                            cube(g, blue, ox + 9.5f, oy - 9.5f, 4.4f);
+                            cube(g, red, ox + 14f, oy, 4.8f);
+                            cube(g, green, ox, oy - 14f, 4.8f);
+                            cube(g, core, ox, oy, 4.4f);
+                        }
+                    }
+                    g.dispose();
+                }
+            };
+        }
+
+        private static java.awt.Color tone(java.awt.Color c, boolean off) {
+            if (!off) return c;
+            int v = (c.getRed() + c.getGreen() + c.getBlue()) / 3;
+            return new java.awt.Color(v, v, v, 110);
+        }
+
+        private static void stroke(java.awt.Graphics2D g, java.awt.Color c, float x1, float y1, float x2, float y2) {
+            g.setColor(c);
+            g.setStroke(new java.awt.BasicStroke(1.8f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+            g.draw(new java.awt.geom.Line2D.Float(x1, y1, x2, y2));
+        }
+
+        /** A shaft and a pointed head along it. */
+        private static void arrow(java.awt.Graphics2D g, java.awt.Color c, float x1, float y1, float x2, float y2) {
+            double len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+            float hl = 5.2f, hw = 3.3f;
+            float bx = (float) (x2 - ux * hl), by = (float) (y2 - uy * hl);
+            stroke(g, c, x1, y1, bx, by);
+            java.awt.geom.Path2D.Float head = new java.awt.geom.Path2D.Float();
+            head.moveTo(x2, y2);
+            head.lineTo(bx - uy * hw, by + ux * hw);
+            head.lineTo(bx + uy * hw, by - ux * hw);
+            head.closePath();
+            g.fill(head);
+        }
+
+        /** A small cube seen from above and to the side: a lit top, a front, and a darker side. */
+        private static void cube(java.awt.Graphics2D g, java.awt.Color c, float cx, float cy, float s) {
+            float h = s / 2, d = s * 0.35f;
+            float l = cx - h, t = cy - h + d / 2;
+            g.setColor(c.darker());
+            java.awt.geom.Path2D.Float side = new java.awt.geom.Path2D.Float();
+            side.moveTo(l + s, t);
+            side.lineTo(l + s + d, t - d);
+            side.lineTo(l + s + d, t + s - d);
+            side.lineTo(l + s, t + s);
+            side.closePath();
+            g.fill(side);
+            g.setColor(c.brighter());
+            java.awt.geom.Path2D.Float top = new java.awt.geom.Path2D.Float();
+            top.moveTo(l, t);
+            top.lineTo(l + d, t - d);
+            top.lineTo(l + s + d, t - d);
+            top.lineTo(l + s, t);
+            top.closePath();
+            g.fill(top);
+            g.setColor(c);
+            g.fill(new java.awt.geom.Rectangle2D.Float(l, t, s, s));
+        }
     }
 
     // ---- what is chosen ----
@@ -1250,15 +1374,21 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         box.setToolTipText("Handles on what is selected: move, turn and resize it by dragging (Shift: no snapping)");
         box.setOpaque(false);
         box.addActionListener(ev -> setEnabled(box.isSelected()));
-        final javax.swing.JPanel modes = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 3, 0));
+        // the modes as the Prefab tool's palette has its tools: a square button, its picture over its name
+        final javax.swing.JPanel modes = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 2, 2));
         modes.setOpaque(false);
         final javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
         final List<javax.swing.JToggleButton> toggles = new ArrayList<>();
         for (final Mode m : Mode.values()) {
-            javax.swing.JToggleButton b = new javax.swing.JToggleButton(m.label);
-            b.setToolTipText(m.tip);
+            javax.swing.JToggleButton b = new javax.swing.JToggleButton(m.label, m.icon());
+            b.setToolTipText("<html><b>" + m.label + "</b><br>" + m.tip + "</html>");
             b.setFocusable(false);
-            b.setMargin(new java.awt.Insets(1, 8, 1, 8));
+            b.setFocusPainted(false);
+            b.setHorizontalTextPosition(javax.swing.SwingConstants.CENTER);
+            b.setVerticalTextPosition(javax.swing.SwingConstants.BOTTOM);
+            b.setMargin(new java.awt.Insets(2, 1, 2, 1));
+            b.setFont(b.getFont().deriveFont(11f));
+            b.setPreferredSize(new java.awt.Dimension(68, 52));
             b.addActionListener(ev -> setMode(m));
             group.add(b);
             modes.add(b);
