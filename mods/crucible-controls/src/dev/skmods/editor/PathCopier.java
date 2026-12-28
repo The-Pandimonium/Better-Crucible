@@ -55,6 +55,7 @@ final class PathCopier {
         } catch (RuntimeException e) {
             System.err.println("[editor] could not save the Path buttons setting: " + e);
         }
+        if (on) decorateAll(); // the editors that are up have no button yet when the option was off
         for (Window w : Window.getWindows()) {
             for (Component k : all(w)) {
                 if (k instanceof JButton && ((JButton) k).getClientProperty(BUTTON) != null) {
@@ -74,7 +75,9 @@ final class PathCopier {
         Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
             if (e instanceof HierarchyEvent && e.getID() == HierarchyEvent.HIERARCHY_CHANGED) {
                 HierarchyEvent h = (HierarchyEvent) e;
-                if ((h.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent() instanceof BasePropertyEditor && h.getComponent().getParent() != null) {
+                // while the Path buttons are off (they are, until View > Path Buttons is ticked) no button is made: making one for every property of a config
+                // each time it is shown (a thing selected) costs time for nothing, and the ones for the editors that are up are made when the option is ticked
+                if (shown() && (h.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0 && h.getComponent() instanceof BasePropertyEditor && h.getComponent().getParent() != null) {
                     final BasePropertyEditor be = (BasePropertyEditor) h.getComponent();
                     SwingUtilities.invokeLater(() -> decorate(be));
                 }
@@ -87,9 +90,7 @@ final class PathCopier {
             }
         }, AWTEvent.HIERARCHY_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
         // editors that are already up (this may be installed after the editor started)
-        SwingUtilities.invokeLater(() -> {
-            for (Window w : Window.getWindows()) for (Component k : all(w)) if (k instanceof BasePropertyEditor) decorate((BasePropertyEditor) k);
-        });
+        if (shown()) decorateAll();
     }
 
     /**
@@ -152,6 +153,15 @@ final class PathCopier {
         else host.add(b);
         host.revalidate();
         host.repaint();
+    }
+
+    /** A button for every property editor that is up and has none (now, or when the option is ticked). */
+    private static void decorateAll() {
+        Runnable r = () -> {
+            for (Window w : Window.getWindows()) for (Component k : all(w)) if (k instanceof BasePropertyEditor) decorate((BasePropertyEditor) k);
+        };
+        if (SwingUtilities.isEventDispatchThread()) r.run();
+        else SwingUtilities.invokeLater(r);
     }
 
     private static java.util.List<Component> all(Container c) {
