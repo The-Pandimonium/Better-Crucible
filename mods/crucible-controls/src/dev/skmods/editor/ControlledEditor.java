@@ -94,6 +94,12 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         return on() ? held == Controls.Act.ERASE : super.isDeleteButtonDown();
     }
 
+    /** The undo steps are joined while they share an id: during a drag on the arrows of a number the id is kept (see {@link SpinnerDrag}). */
+    @Override
+    public void incrementEditId() {
+        if (!SpinnerDrag.held()) super.incrementEditId();
+    }
+
     /** "The camera has the mouse": only while turning it, so the tools hide their cursor and do nothing. */
     @Override
     public boolean isCameraDown() {
@@ -157,6 +163,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     @Override
     protected void didInit() {
         super.didInit();
+        SpinnerDrag.install(super::incrementEditId); // a drag on the arrows of a number is one undo step
         _newKeys = Controls.isModern();
         com.threerings.util.EditorMessages.install(_msgmgr); // the names of the mod's preferences (Theme)
         PathCopier.install(); // the "Path" buttons of the config editors
