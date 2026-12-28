@@ -71,8 +71,20 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
     /** The primary action: the tool. */
     @Override
     public boolean isMainAction(MouseEvent e) {
+        // a press on a handle of the gizmo is the gizmo's, not the tool's
+        return mainActionRaw(e) && !(gizmo != null && gizmo.claims(e));
+    }
+
+    private boolean mainActionRaw(MouseEvent e) {
         if (!on()) return super.isMainAction(e);
         return !isAdjustingView() && Controls.mouseAct(e) == Controls.Act.USE_TOOL;
+    }
+
+    /** A click that ends a drag of the gizmo is not a click on what is under it (a double click opens it). */
+    @Override
+    public void mouseClicked(MouseEvent e) {
+        if (gizmo != null && gizmo.justDragged()) return;
+        super.mouseClicked(e);
     }
 
     /** The secondary action (erase, in the brushes and definers). */
@@ -622,6 +634,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         _newKeys = Controls.isModern();
         syncCamera();
         if (++frames % 60 == 0) SwingUtilities.invokeLater(this::syncMenus);
+        if (frames % 30 == 1) hookGizmo();
         if (frames % 10 == 0) SwingUtilities.invokeLater(this::updateLayerLabel);
         if (on() && !down.isEmpty() && !typing() && cam.ok()) {
             boolean fast = down.containsValue(Controls.Act.MOVE_FAST);
@@ -785,6 +798,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         // the Notes tool without the block of camera marks
         if ("notepad".equals(name) && tool.getClass() == com.threerings.tudey.tools.Notepad.class) tool = new HiddenMarksNotepad(this);
         explain(name, tool);
+        if ("arrow".equals(name) || "selector".equals(name)) attachGizmo(tool);
         super.addTool(toolbar, group, name, tool);
         if ("notepad".equals(name) && wire == null) {
             wire = new WireTool(this, new WireTool.Host() {
@@ -1442,6 +1456,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (errors != null) errors.compositeHighlight();
         if (wire != null) wire.compositeHighlight();
         if (panelTools != null) for (PanelTool t : panelTools) t.compositeHighlight();
+        if (gizmo != null) gizmo.composite();
     }
 
     /** What is selected is counted in the menu bar (the editor outlines it in the scene itself). */
@@ -1711,6 +1726,236 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (_activeTool == null) return;
         Component c = (Component) getCanvas();
         _activeTool.mouseWheelMoved(new MouseWheelEvent(c, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), fine ? InputEvent.SHIFT_DOWN_MASK : 0, 0, 0, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, dir));
+    }
+
+    // ---- the gizmo: handles on the selection ----
+
+    /** The handles are drawn on the finished picture, after the scene has been drawn. */
+    @Override
+    protected void renderView() {
+        super.renderView();
+        if (gizmo != null) {
+            try {
+                gizmo.drawNow();
+            } catch (RuntimeException e) {
+                System.err.println("[editor] could not draw the gizmo: " + e);
+            }
+        }
+    }
+
+    private Gizmo gizmo;
+    private int gizmoStep;
+    private final java.awt.event.MouseAdapter gizmoMouse = new java.awt.event.MouseAdapter() {
+        @Override
+        public void mousePressed(MouseEvent e) {
+            if (gizmo != null && mainActionRaw(e)) gizmo.mousePressed(e);
+        }
+
+        @Override
+        public void mouseDragged(MouseEvent e) {
+            if (gizmo != null) gizmo.mouseDragged(e);
+        }
+
+        @Override
+        public void mouseReleased(MouseEvent e) {
+            if (gizmo != null) gizmo.mouseReleased(e);
+        }
+    };
+
+    /** The "Gizmo" options in the Select and Region tools (the same box and modes in both). */
+    private void attachGizmo(EditorTool tool) {
+        if (gizmo == null) gizmo = new Gizmo(gizmoHost());
+        javax.swing.JPanel panel = gizmo.panel();
+        java.awt.LayoutManager layout = tool.getLayout();
+        int at = tool.getComponentCount() > 0 && tool.getComponent(0) instanceof Explainer ? 1 : 0;
+        if (layout instanceof com.samskivert.swing.GroupLayout) tool.add(panel, com.samskivert.swing.GroupLayout.FIXED, at);
+        else tool.add(panel, at);
+    }
+
+    /** The gizmo's listener is on the canvas (put back whenever it is not there). */
+    private void hookGizmo() {
+        if (gizmo == null) return;
+        try {
+            Component awt = awtCanvas();
+            if (awt == null) return;
+            for (MouseListener l : awt.getMouseListeners()) if (l == gizmoMouse) return;
+            awt.addMouseListener(gizmoMouse);
+            awt.addMouseMotionListener(gizmoMouse);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            System.err.println("[editor] could not put the gizmo on the view: " + e);
+        }
+    }
+
+    private Gizmo.Host gizmoHost() {
+        return new Gizmo.Host() {
+            @Override
+            public boolean pick(int x, int y, double[] origin, double[] direction) {
+                try {
+                    com.threerings.math.Ray3D ray = new com.threerings.math.Ray3D();
+                    getPickRay(x, y, ray);
+                    com.threerings.math.Vector3f o = ray.getOrigin(), d = ray.getDirection();
+                    origin[0] = o.x;
+                    origin[1] = o.y;
+                    origin[2] = o.z;
+                    direction[0] = d.x;
+                    direction[1] = d.y;
+                    direction[2] = d.z;
+                    return true;
+                } catch (RuntimeException e) {
+                    return false;
+                }
+            }
+
+            @Override
+            public int width() {
+                return ((Component) getCanvas()).getWidth();
+            }
+
+            @Override
+            public int height() {
+                return ((Component) getCanvas()).getHeight();
+            }
+
+            @Override
+            public int[] mouse() {
+                java.awt.Point p = ((Component) getCanvas()).getMousePosition();
+                return p == null ? null : new int[] {p.x, p.y};
+            }
+
+            @Override
+            public boolean active() {
+                return _scene != null && !_testing && (_activeTool == _arrow || _activeTool == _selector);
+            }
+
+            @Override
+            public com.threerings.tudey.data.TudeySceneModel.Entry[] selection() {
+                return getSelection();
+            }
+
+            @Override
+            public com.threerings.config.ConfigManager config() {
+                return getConfigManager();
+            }
+
+            @Override
+            public float gridHeight() {
+                return com.threerings.tudey.util.TudeySceneMetrics.getTileZ(getGrid().getElevation());
+            }
+
+            @Override
+            public Object scene() {
+                return _scene;
+            }
+
+            @Override
+            public void newStep() {
+                incrementEditId();
+                gizmoStep = _editId;
+            }
+
+            @Override
+            public void update(com.threerings.tudey.data.TudeySceneModel.Entry[] entries) {
+                // on the base layer whatever layer is chosen: the tiles of a selection are put back on it, and the steps of one drag are one Undo only while they
+                // are on the same layer (what is updated keeps its own layer)
+                // always layer 0: the layer only matters to what an edit adds or removes, and the editor puts tile edits on layer 0, so a drag with tiles stays one edit
+                _undoSupport.postEdit(new com.threerings.tudey.tools.EntryEdit(_scene, gizmoStep, 0, new com.threerings.tudey.data.TudeySceneModel.Entry[0], entries,
+                        new Object[0]));
+            }
+
+            private final java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> previewTaken = new java.util.LinkedHashMap<>();
+            private final ArrayList<Object> previewLaid = new ArrayList<>();
+            private final java.util.HashMap<Object, Integer> previewLayers = new java.util.HashMap<>();
+
+            @Override
+            public void previewTiles(Object[] oldKeys, com.threerings.tudey.data.TudeySceneModel.Entry[] tiles) {
+                if (_scene == null) return;
+                clearPreview();
+                // the tiles of the selection are taken away, then each one is laid where it would be, taking what is under it
+                for (Object key : oldKeys) takeForPreview(key);
+                com.threerings.config.ConfigManager cm = getConfigManager();
+                for (com.threerings.tudey.data.TudeySceneModel.Entry e : tiles) {
+                    com.threerings.tudey.data.TudeySceneModel.TileEntry tile = (com.threerings.tudey.data.TudeySceneModel.TileEntry) e;
+                    com.threerings.opengl.gui.e.Rectangle region = new com.threerings.opengl.gui.e.Rectangle();
+                    tile.getRegion(tile.getConfig(cm), region);
+                    ArrayList<com.threerings.tudey.data.TudeySceneModel.TileEntry> under = new ArrayList<>();
+                    _scene.getTileEntries(region, under);
+                    for (com.threerings.tudey.data.TudeySceneModel.TileEntry u : under) takeForPreview(u.getKey());
+                }
+                for (com.threerings.tudey.data.TudeySceneModel.Entry e : tiles) {
+                    if (_scene.getEntry(e.getKey()) != null) takeForPreview(e.getKey());
+                    if (_scene.addEntry(e, 0, false)) previewLaid.add(e.getKey());
+                }
+            }
+
+            private void takeForPreview(Object key) {
+                if (previewTaken.containsKey(key)) return;
+                int layer = _scene.getLayer(key);
+                com.threerings.tudey.data.TudeySceneModel.Entry was = _scene.removeEntry(key);
+                if (was != null) {
+                    previewTaken.put(key, was);
+                    previewLayers.put(key, layer);
+                }
+            }
+
+            @Override
+            public void clearPreview() {
+                if (_scene == null) {
+                    previewTaken.clear();
+                    previewLaid.clear();
+                    return;
+                }
+                for (Object key : previewLaid) _scene.removeEntry(key);
+                previewLaid.clear();
+                for (java.util.Map.Entry<Object, com.threerings.tudey.data.TudeySceneModel.Entry> t : previewTaken.entrySet()) {
+                    Integer layer = previewLayers.get(t.getKey());
+                    _scene.addEntry(t.getValue(), layer == null ? 0 : layer, false);
+                }
+                previewTaken.clear();
+                previewLayers.clear();
+            }
+
+            @Override
+            public void moveTiles(Object[] oldKeys, com.threerings.tudey.data.TudeySceneModel.Entry[] tiles) {
+                // as the editor turns a selection: the tiles that changed place are taken away and laid again (what is under them goes), the others updated
+                clearPreview();
+                ArrayList<Object> remove = new ArrayList<>();
+                ArrayList<com.threerings.tudey.data.TudeySceneModel.Entry> add = new ArrayList<>(), same = new ArrayList<>();
+                for (int i = 0; i < tiles.length; i++) {
+                    if (!oldKeys[i].equals(tiles[i].getKey())) {
+                        remove.add(oldKeys[i]);
+                        add.add(tiles[i]);
+                    } else {
+                        same.add(tiles[i]);
+                    }
+                }
+                // what stays selected: the things that are not tiles (as they are now), and the tiles where they are now
+                ArrayList<com.threerings.tudey.data.TudeySceneModel.Entry> keep = new ArrayList<>();
+                for (com.threerings.tudey.data.TudeySceneModel.Entry s : getSelection()) {
+                    if (!(s instanceof com.threerings.tudey.data.TudeySceneModel.TileEntry)) keep.add(s);
+                }
+                // the steps of the editor's own operations belong to the step of the drag, whatever the editor did with its counter since
+                int was = _editId;
+                _editId = gizmoStep;
+                try {
+                    removeEntries(remove.toArray());
+                    updateEntries(same.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+                    overwriteEntries(add.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+                } finally {
+                    _editId = was;
+                }
+                for (com.threerings.tudey.data.TudeySceneModel.Entry t : tiles) {
+                    com.threerings.tudey.data.TudeySceneModel.Entry now = _scene.getEntry(t.getKey());
+                    if (now != null) keep.add(now);
+                }
+                setSelection(keep.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+            }
+
+            @Override
+            public void select(com.threerings.tudey.data.TudeySceneModel.Entry[] entries) {
+                setSelection(entries);
+            }
+
+        };
     }
 
     // ---- the camera listeners ----
