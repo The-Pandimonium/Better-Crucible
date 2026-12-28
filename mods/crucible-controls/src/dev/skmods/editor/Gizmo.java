@@ -21,9 +21,10 @@ import org.lwjgl.opengl.GL11;
  * while the tool's "Gizmo" box is ticked. Dragging one transforms everything selected at once, around the middle of the selection: props any way (all
  * three axes, any angle, any size), areas and paths as well, tiles by whole tiles and quarter turns around the vertical axis (what a tile is).
  *
- * <p>The world's axes are the handles' axes: X (red) and Y (green) along the ground, Z (blue) up. Everything snaps (a step of the grid, 15 degrees, a
- * twentieth of the size) unless Shift is held. A drag is one step of Undo. Tiles are moved when the button is let go (they cannot be on top of each other
- * on the way); everything else follows the mouse.
+ * <p>The world's axes are the handles' axes: X (red) and Y (green) along the ground, Z (blue) up. Drags snap by the steps set in the panel (Shift:
+ * the other way). Tiles bind the whole selection: whole tiles (at least one, even unsnapped), quarter turns, and no scaling. A drag is one step of
+ * Undo, and shows how far it has gone by the gizmo. Tiles are moved when the button is let go (they cannot be on top of each other on the way);
+ * everything else follows the mouse.
  *
  * <p>The geometry and the maths are here and know nothing of the editor but what {@link Host} says, so they are tried on their own. The editor's part is
  * in {@link ControlledEditor}.
@@ -227,6 +228,10 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         try {
             enabled = ModConfig.settings().getBoolean("gizmo", false);
             mode = Mode.valueOf(ModConfig.settings().get("gizmoMode", "MOVE"));
+            snapOn = ModConfig.settings().getBoolean("gizmoSnap", true);
+            moveStep = clampStep(ModConfig.settings().getDouble("gizmoMoveStep", 0.5), 0.01, 100);
+            turnStep = clampStep(ModConfig.settings().getDouble("gizmoTurnStep", 15), 0.1, 180);
+            scaleStep = clampStep(ModConfig.settings().getDouble("gizmoScaleStep", 0.05), 0.001, 10);
         } catch (RuntimeException e) {
             // the defaults
         }
@@ -235,6 +240,98 @@ final class Gizmo implements MouseListener, MouseMotionListener {
     boolean enabled() {
         return enabled;
     }
+
+    // ---- snapping ----
+
+    /** Whether a drag snaps (Shift held does the other); and the steps it snaps to: along a line, of a turn (degrees), of a size. */
+    private boolean snapOn = true;
+    private double moveStep = 0.5, turnStep = 15, scaleStep = 0.05;
+
+    private static double clampStep(double v, double lo, double hi) {
+        return Double.isNaN(v) ? lo : Math.max(lo, Math.min(hi, v));
+    }
+
+    boolean snapOn() {
+        return snapOn;
+    }
+
+    double moveStep() {
+        return moveStep;
+    }
+
+    double turnStep() {
+        return turnStep;
+    }
+
+    double scaleStep() {
+        return scaleStep;
+    }
+
+    /** Sets the snapping (and keeps it for the next time). */
+    void setSnap(boolean on, double move, double turn, double scale) {
+        snapOn = on;
+        moveStep = clampStep(move, 0.01, 100);
+        turnStep = clampStep(turn, 0.1, 180);
+        scaleStep = clampStep(scale, 0.001, 10);
+        try {
+            ModConfig.settings().putBoolean("gizmoSnap", snapOn);
+            ModConfig.settings().putDouble("gizmoMoveStep", moveStep);
+            ModConfig.settings().putDouble("gizmoTurnStep", turnStep);
+            ModConfig.settings().putDouble("gizmoScaleStep", scaleStep);
+        } catch (RuntimeException e) {
+            // not kept
+        }
+        refresh();
+    }
+
+    /*
+     * The steps of a drag, on a common basis: what everything selected can do. Tiles are the most bound: they move by whole tiles (at least one, even
+     * with snapping off), go up and down by the step of a tile's height, and turn by quarter turns only. Without tiles, the steps set in the panel, or
+     * none at all when snapping is off.
+     */
+
+    /** The step along the ground (0: none). */
+    static double groundStep(boolean tiles, boolean snap, double move) {
+        if (tiles) return snap ? Math.max(1, Math.round(move)) : 1;
+        return snap ? move : 0;
+    }
+
+    /** The step up and down (0: none). */
+    static double upStep(boolean tiles, boolean snap, double move) {
+        double u = tileHeight();
+        if (tiles) return snap ? Math.max(u, Math.round(move / u) * u) : u;
+        return snap ? move : 0;
+    }
+
+    /** The step of a turn, in radians (0: none). */
+    static double turnStepRad(boolean tiles, boolean snap, double turnDegrees) {
+        if (tiles) return Math.PI / 2;
+        return snap ? Math.toRadians(turnDegrees) : 0;
+    }
+
+    private static double tileHeight() {
+        try {
+            return com.threerings.tudey.util.TudeySceneMetrics.getTileZ(1);
+        } catch (RuntimeException | LinkageError e) {
+            return 0.5;
+        }
+    }
+
+    /** In words, what the selection's drags snap to now (for the panel). */
+    String rulesText(boolean tiles) {
+        boolean snap = snapOn;
+        if (tiles) return "<html><div style='width:250px'>Tiles are selected, so everything follows their rules: it moves by " + fmt(groundStep(true, snap, moveStep)) + " tile"
+                + (groundStep(true, snap, moveStep) == 1 ? "" : "s") + " at a time, turns by 90\u00b0 only, and cannot be scaled.</html>";
+        if (!snap) return "<html><div style='width:250px'>No snapping (hold Shift to snap while dragging).</html>";
+        return "<html><div style='width:250px'>Moves by " + fmt(moveStep) + ", turns by " + fmt(turnStep) + "\u00b0, scales by " + fmt(scaleStep) + " (hold Shift for none).</html>";
+    }
+
+    private static String fmt(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(Math.round(v * 1000) / 1000.0);
+    }
+
+    /** Whether what is selected now has tiles in it (the panel greys Scale out). */
+    private volatile boolean selectionHasTiles;
 
     void setEnabled(boolean on) {
         if (enabled == on) return;
@@ -430,6 +527,10 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         if (selected != null && selectedStamp == st) return selected;
         selectedStamp = st;
         selected = measure(sel);
+        if (selected.tiles != selectionHasTiles) {
+            selectionHasTiles = selected.tiles;
+            javax.swing.SwingUtilities.invokeLater(this::refresh);
+        }
         return selected;
     }
 
@@ -469,6 +570,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 all.addLocal(one);
             }
         }
+        if (s.tiles) s.scalable = false; // a tile has no size: with tiles in it, nothing of the selection is scaled
         com.threerings.math.Vector2f c = all.getCenter();
         double x = c.x, y = c.y, z = zCount > 0 ? zSum / zCount : host.gridHeight();
         if (single != null) {
@@ -750,18 +852,21 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         return free || step <= 0 ? value : Math.round(value / step) * step;
     }
 
-    /** The step of the grid along the ground and up (a whole tile, or the editor's raise and lower step, when tiles are in it). */
+    /** Whether this drag snaps: the panel's choice, turned round while Shift is held. */
+    private boolean snapping;
+
     private double groundStep() {
-        return anyTile ? 1.0 : 0.5;
+        return groundStep(anyTile, snapping, moveStep);
     }
 
-    private static double upStep() {
-        return com.threerings.tudey.util.TudeySceneMetrics.getTileZ(1);
+    private double upStep() {
+        return upStep(anyTile, snapping, moveStep);
     }
 
     /** The transform the drag has made so far: from the mouse now (null when it cannot be told: the ray is parallel to what is dragged). */
     private Transform3D transformAt(MouseEvent e) {
-        boolean free = e.isShiftDown();
+        snapping = snapOn != e.isShiftDown();
+        boolean free = false; // the steps say it: 0 is no snapping
         double[] o = new double[3], d = new double[3];
         if (!host.pick(e.getX(), e.getY(), o, d)) return lastTransform;
         d = unit(d);
@@ -792,9 +897,9 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 double a = angleOf(h.axis, r);
                 totalAngle += wrap(a - lastAngle);
                 lastAngle = a;
-                double step = anyTile ? Math.PI / 2 : Math.toRadians(15);
+                double step = turnStepRad(anyTile, snapping, turnStep);
                 lastScale = 1;
-                double ang = snap(totalAngle, step, free && !anyTile);
+                double ang = snap(totalAngle, step, false);
                 lastDelta = v(ang, 0, 0);
                 break;
             }
@@ -805,14 +910,14 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                     if (Double.isNaN(t)) return lastTransform;
                     double f = 1 + (t - startT) / Math.max(Math.abs(startT), 1.0);
                     f = Math.max(0.01, Math.min(100, f));
-                    if (!free) f = Math.max(0.05, Math.round(f * 20) / 20.0);
+                    if (snapping) f = Math.max(scaleStep, Math.round(f / scaleStep) * scaleStep);
                     lastScale = f;
                     break;
                 }
                 double dx = e.getX() - startX, dy = e.getY() - startY;
                 double f = Math.exp((dx - dy) * 0.006);
                 f = Math.max(0.01, Math.min(100, f));
-                if (!free) f = Math.max(0.05, Math.round(f * 20) / 20.0);
+                if (snapping) f = Math.max(scaleStep, Math.round(f / scaleStep) * scaleStep);
                 lastScale = f;
                 break;
             }
@@ -1019,6 +1124,12 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         final List<float[]> tris = new ArrayList<>(); // r g b a then x y z ... (triangles)
         float baseZ;
 
+        /** A line with a dark edge under it, to be seen on light ground as on dark. */
+        void edged(float[] c, float width, double[]... pts) {
+            line(new float[] {0.05f, 0.05f, 0.06f, Math.min(0.75f, c[3] + 0.15f)}, width + 2.5f, pts);
+            line(c, width, pts);
+        }
+
         void line(float[] c, float width, double[]... pts) {
             float[] a = new float[5 + pts.length * 3];
             System.arraycopy(c, 0, a, 0, 4);
@@ -1029,6 +1140,23 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 a[7 + i * 3] = (float) pts[i][2] - baseZ;
             }
             lines.add(a);
+        }
+
+        /** Flat on the screen, in pixels of the canvas (y down): lines (r g b a width, then x y ...) and triangles (r g b a, then 3 x y). */
+        final List<float[]> flatLines = new ArrayList<>();
+        final List<float[]> flatTris = new ArrayList<>();
+
+        void flatLine(float[] c, float width, double... xy) {
+            float[] a = new float[5 + xy.length];
+            System.arraycopy(c, 0, a, 0, 4);
+            a[4] = width;
+            for (int i = 0; i < xy.length; i++) a[5 + i] = (float) xy[i];
+            flatLines.add(a);
+        }
+
+        void flatRect(float[] c, double x, double y, double w, double h) {
+            flatTris.add(new float[] {c[0], c[1], c[2], c[3], (float) x, (float) y, (float) (x + w), (float) y, (float) (x + w), (float) (y + h)});
+            flatTris.add(new float[] {c[0], c[1], c[2], c[3], (float) x, (float) y, (float) (x + w), (float) (y + h), (float) x, (float) (y + h)});
         }
 
         void tri(float[] c, double[]... pts) {
@@ -1051,8 +1179,14 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         return new float[] {c[0], c[1], c[2], a};
     }
 
+    /** Whether this handle is the one held (each frame makes its handles anew: the same kind on the same axis). */
+    private boolean held(Handle h) {
+        Handle g = grabbed;
+        return g != null && g.kind == h.kind && g.axis == h.axis && g.a == h.a && g.b == h.b;
+    }
+
     private float[] colour(Handle h, int axis) {
-        boolean hot = grabbed != null ? h == grabbed : h == hover;
+        boolean hot = grabbed != null ? held(h) : h == hover;
         return hot ? HOT : AXIS_COLOR[axis];
     }
 
@@ -1081,13 +1215,156 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         }
     }
 
+    // ---- the readout while dragging (as Unreal's: the amount moved, turned or scaled, by the gizmo) ----
+
+    /** A small font of strokes, on a grid 4 wide and 6 high (y down): each glyph a set of lines. */
+    private static final Map<Character, double[][]> GLYPHS = new java.util.HashMap<>();
+
+    static {
+        GLYPHS.put('0', new double[][] {{0, 0, 4, 0, 4, 6, 0, 6, 0, 0}, {4, 0, 0, 6}});
+        GLYPHS.put('1', new double[][] {{2, 0, 2, 6}, {0.8, 1.2, 2, 0}, {0.8, 6, 3.2, 6}});
+        GLYPHS.put('2', new double[][] {{0, 0, 4, 0, 4, 3, 0, 3, 0, 6, 4, 6}});
+        GLYPHS.put('3', new double[][] {{0, 0, 4, 0, 4, 6, 0, 6}, {1, 3, 4, 3}});
+        GLYPHS.put('4', new double[][] {{0, 0, 0, 3.4, 4, 3.4}, {3, 0, 3, 6}});
+        GLYPHS.put('5', new double[][] {{4, 0, 0, 0, 0, 3, 4, 3, 4, 6, 0, 6}});
+        GLYPHS.put('6', new double[][] {{4, 0, 0, 0, 0, 6, 4, 6, 4, 3, 0, 3}});
+        GLYPHS.put('7', new double[][] {{0, 0, 4, 0, 1.5, 6}});
+        GLYPHS.put('8', new double[][] {{0, 0, 4, 0, 4, 6, 0, 6, 0, 0}, {0, 3, 4, 3}});
+        GLYPHS.put('9', new double[][] {{4, 3, 0, 3, 0, 0, 4, 0, 4, 6, 0, 6}});
+        GLYPHS.put('+', new double[][] {{2, 1.4, 2, 4.6}, {0.4, 3, 3.6, 3}});
+        GLYPHS.put('-', new double[][] {{0.4, 3, 3.6, 3}});
+        GLYPHS.put('.', new double[][] {{1.6, 5.4, 2.4, 5.4, 2.4, 6, 1.6, 6, 1.6, 5.4}});
+        GLYPHS.put('\u00b0', new double[][] {{0.8, 0, 2.8, 0, 2.8, 2, 0.8, 2, 0.8, 0}});
+        GLYPHS.put('\u00d7', new double[][] {{0.6, 1.6, 3.4, 4.4}, {3.4, 1.6, 0.6, 4.4}});
+        GLYPHS.put('X', new double[][] {{0, 0, 4, 6}, {4, 0, 0, 6}});
+        GLYPHS.put('Y', new double[][] {{0, 0, 2, 3, 4, 0}, {2, 3, 2, 6}});
+        GLYPHS.put('Z', new double[][] {{0, 0, 4, 0, 0, 6, 4, 6}});
+        GLYPHS.put('/', new double[][] {{4, 0, 0, 6}});
+    }
+
+    /** A run of text in one colour. */
+    private record Run(String text, float[] colour) {
+    }
+
+    private static final double GLYPH_PX = 2.0, ADVANCE = 6;
+
+    private static double textWidth(List<Run> runs) {
+        int n = 0;
+        for (Run r : runs) n += r.text().length();
+        return n * ADVANCE * GLYPH_PX - 2 * GLYPH_PX;
+    }
+
+    /** A box of text on the screen, its top left corner at (x, y): a dark backing, then each glyph in strokes. */
+    private static void label(Prims p, double x, double y, List<Run> runs) {
+        double pad = 5, w = textWidth(runs), h = 6 * GLYPH_PX;
+        p.flatRect(new float[] {0.08f, 0.08f, 0.09f, 0.82f}, x - pad, y - pad, w + 2 * pad, h + 2 * pad);
+        p.flatLine(new float[] {1f, 1f, 1f, 0.25f}, 1f, x - pad, y - pad, x + w + pad, y - pad, x + w + pad, y + h + pad, x - pad, y + h + pad, x - pad, y - pad);
+        double cx = x;
+        for (Run r : runs) {
+            for (char ch : r.text().toCharArray()) {
+                double[][] g = GLYPHS.get(ch);
+                if (g != null) for (double[] stroke : g) {
+                    double[] xy = new double[stroke.length];
+                    for (int i = 0; i < stroke.length; i += 2) {
+                        xy[i] = cx + stroke[i] * GLYPH_PX;
+                        xy[i + 1] = y + stroke[i + 1] * GLYPH_PX;
+                    }
+                    p.flatLine(r.colour(), 1.6f, xy);
+                }
+                cx += ADVANCE * GLYPH_PX;
+            }
+        }
+    }
+
+    private static String signed(double v, int places) {
+        String s = String.format(java.util.Locale.ROOT, "%." + places + "f", v);
+        return v >= 0 ? "+" + s : s;
+    }
+
+    /** The readout and the marks of the drag in progress: where it began, how far it has gone, in numbers by the gizmo. */
+    private void progress(Prims p, Frame f, double[] centre) {
+        Handle h = grabbed;
+        if (h == null || f.view == null) return;
+        double L = f.size;
+        List<Run> runs = new ArrayList<>();
+        double[] anchor;
+        switch (h.kind) {
+            case AXIS:
+            case PLANE: {
+                // where it began: a small cross, and a line from there to where it is now
+                double cs = 0.06 * L;
+                p.edged(alpha(WHITE, 0.7f), 1.5f, add(pivot0, v(-cs, 0, 0)), add(pivot0, v(cs, 0, 0)));
+                p.edged(alpha(WHITE, 0.7f), 1.5f, add(pivot0, v(0, -cs, 0)), add(pivot0, v(0, cs, 0)));
+                p.edged(alpha(HOT, 0.9f), 2f, pivot0, centre);
+                // the steps it went by, as ticks along an axis that is dragged
+                if (h.kind == Kind.AXIS) {
+                    double step = h.axis == 2 ? upStep() : groundStep();
+                    double moved = lastDelta[h.axis];
+                    if (step > 0 && Math.abs(moved) / step <= 60) {
+                        double[] side = AXES[(h.axis + 1) % 3];
+                        for (int i = 1; i * step <= Math.abs(moved) + 1e-9; i++) {
+                            double[] at = add(pivot0, mul(AXES[h.axis], Math.signum(moved) * i * step));
+                            p.edged(alpha(WHITE, 0.9f), 1.5f, add(at, mul(side, -0.05 * L)), add(at, mul(side, 0.05 * L)));
+                        }
+                    }
+                }
+                boolean any = false;
+                for (int i = 0; i < 3; i++) {
+                    boolean dragged = h.kind == Kind.AXIS ? i == h.axis : i == h.a || i == h.b;
+                    if (!dragged) continue;
+                    if (any) runs.add(new Run("  ", WHITE));
+                    runs.add(new Run(AXIS_NAME[i] + " ", AXIS_COLOR[i]));
+                    runs.add(new Run(signed(lastDelta[i], 2), WHITE));
+                    any = true;
+                }
+                anchor = centre;
+                break;
+            }
+            case RING: {
+                // the dial of the turn: a tick at every step of the snap (every 15 degrees when nothing snaps), longer at each quarter
+                double[] w1 = AXES[(h.axis + 1) % 3], w2 = AXES[(h.axis + 2) % 3];
+                double r = 0.82 * L;
+                double step = turnStepRad(anyTile, snapping, turnStep);
+                double tick = step > 0 ? step : Math.toRadians(15);
+                int n = (int) Math.min(360, Math.round(2 * Math.PI / tick));
+                for (int i = 0; i < n; i++) {
+                    double a = startAngle + i * tick;
+                    boolean quarter = Math.abs(Math.IEEEremainder(i * tick, Math.PI / 2)) < 1e-6;
+                    double r1 = quarter ? r * 1.12 : r * 1.06;
+                    double[] q0 = add(centre, add(mul(w1, Math.cos(a) * r), mul(w2, Math.sin(a) * r)));
+                    double[] q1 = add(centre, add(mul(w1, Math.cos(a) * r1), mul(w2, Math.sin(a) * r1)));
+                    p.edged(alpha(WHITE, quarter ? 1f : 0.85f), quarter ? 2.2f : 1.4f, q0, q1);
+                }
+                double a1 = startAngle + lastDelta[0];
+                anchor = add(centre, add(mul(w1, Math.cos(a1) * r * 1.25), mul(w2, Math.sin(a1) * r * 1.25)));
+                runs.add(new Run(AXIS_NAME[h.axis] + " ", AXIS_COLOR[h.axis]));
+                runs.add(new Run(signed(Math.toDegrees(lastDelta[0]), 1) + "\u00b0", WHITE));
+                break;
+            }
+            default: {
+                if (stretchAxis >= 0) runs.add(new Run(AXIS_NAME[stretchAxis] + " ", AXIS_COLOR[stretchAxis]));
+                runs.add(new Run("\u00d7" + String.format(java.util.Locale.ROOT, "%.2f", lastScale), WHITE));
+                anchor = centre;
+                break;
+            }
+        }
+        double[] sp = screen(f.view, anchor);
+        if (sp == null || runs.isEmpty()) return;
+        boolean ring = h.kind == Kind.RING;
+        double w = textWidth(runs);
+        double x = ring ? sp[0] - w / 2 : sp[0] + 18, y = ring ? sp[1] - 6 * GLYPH_PX / 2 : sp[1] + 18;
+        x = Math.max(8, Math.min(f.view.w - w - 8, x));
+        y = Math.max(8, Math.min(f.view.h - 6 * GLYPH_PX - 8, y));
+        label(p, x, y, runs);
+    }
+
     private Prims build(Frame f, double[] centre) {
         Prims p = new Prims();
         p.baseZ = (float) centre[2];
         double L = f.size;
         boolean busy = grabbed != null;
         for (Handle h : f.handles) {
-            if (busy && h != grabbed) continue;
+            if (busy && !held(h)) continue;
             switch (h.kind) {
                 case AXIS: {
                     float[] c = colour(h, h.axis);
@@ -1101,7 +1378,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                     double[] ua = AXES[h.a], ub = AXES[h.b];
                     double[] p0 = add(centre, add(mul(ua, 0.28 * L), mul(ub, 0.28 * L))), p1 = add(centre, add(mul(ua, 0.55 * L), mul(ub, 0.28 * L)));
                     double[] p2 = add(centre, add(mul(ua, 0.55 * L), mul(ub, 0.55 * L))), p3 = add(centre, add(mul(ua, 0.28 * L), mul(ub, 0.55 * L)));
-                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    boolean hot = grabbed != null ? held(h) : h == hover;
                     float[] fill = alpha(c, hot ? 0.55f : 0.30f);
                     p.tri(fill, p0, p1, p2);
                     p.tri(fill, p0, p2, p3);
@@ -1126,7 +1403,7 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                         run.add(pts[i]);
                     }
                     if (run.size() > 1) p.line(front ? c : alpha(c, 0.28f), front ? 3f : 1.5f, run.toArray(new double[0][]));
-                    if (grabbed == h) {
+                    if (held(h)) {
                         // the angle turned: the line it began at, and the line it is at
                         double[] u = AXES[h.axis], w1 = AXES[(h.axis + 1) % 3], w2 = AXES[(h.axis + 2) % 3];
                         double a0 = startAngle, a1 = startAngle + lastDelta[0];
@@ -1148,17 +1425,18 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                     float[] c = colour(h, h.axis);
                     double[] end = add(centre, mul(AXES[h.axis], 0.9 * L));
                     p.line(c, 2.5f, centre, end);
-                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    boolean hot = grabbed != null ? held(h) : h == hover;
                     cube(p, hot ? HOT : WHITE, end, 0.07 * L);
                     break;
                 }
                 default: {
-                    boolean hot = grabbed != null ? h == grabbed : h == hover;
+                    boolean hot = grabbed != null ? held(h) : h == hover;
                     cube(p, hot ? HOT : WHITE, centre, 0.09 * L);
                     break;
                 }
             }
         }
+        if (dragging) progress(p, f, centre);
         return p;
     }
 
@@ -1339,6 +1617,20 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 }
                 GL11.glEnd();
             }
+            // the readout, flat on the screen, over the handles
+            GL11.glBegin(GL_TRIANGLES);
+            for (float[] t : p.flatTris) {
+                GL11.glColor4f(t[0], t[1], t[2], t[3]);
+                for (int i = 0; i < 3; i++) GL11.glVertex3f((float) (t[4 + i * 2] * k), (float) (vp[3] - t[5 + i * 2] * kh), 0f);
+            }
+            GL11.glEnd();
+            for (float[] l : p.flatLines) {
+                gl("glLineWidth", (float) (l[4] * Math.max(1, k)));
+                GL11.glColor4f(l[0], l[1], l[2], l[3]);
+                GL11.glBegin(GL_LINE_STRIP);
+                for (int i = 5; i + 1 < l.length; i += 2) GL11.glVertex3f((float) (l[i] * k), (float) (vp[3] - l[i + 1] * kh), 0f);
+                GL11.glEnd();
+            }
         } finally {
             gl("glMatrixMode", 0x1701);
             gl("glPopMatrix");
@@ -1397,11 +1689,83 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         final javax.swing.JLabel status = new javax.swing.JLabel(" ");
         status.setFont(status.getFont().deriveFont(status.getFont().getSize2D() - 1f));
         labels.add(status);
+        // snapping: on or off, and the step of each kind of drag
+        final javax.swing.JCheckBox snapBox = new javax.swing.JCheckBox("Snap");
+        snapBox.setOpaque(false);
+        snapBox.setToolTipText("Drags go by steps (hold Shift while dragging for the other way). Tiles always go by whole tiles and quarter turns.");
+        final javax.swing.JSpinner moveBox = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(moveStep, 0.01, 100.0, 0.25));
+        final javax.swing.JSpinner turnBox = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(turnStep, 0.1, 180.0, 5.0));
+        final javax.swing.JSpinner scaleBox = new javax.swing.JSpinner(new javax.swing.SpinnerNumberModel(scaleStep, 0.001, 10.0, 0.05));
+        moveBox.setToolTipText("The step of a move (units: a tile is 1). With tiles selected it is rounded to whole tiles, at least 1.");
+        turnBox.setToolTipText("The step of a turn, in degrees. With tiles selected turns are always 90\u00b0.");
+        scaleBox.setToolTipText("The step of a scale (0.05: 5% at a time). Tiles cannot be scaled.");
+        final boolean[] syncing = {false};
+        Runnable push = () -> {
+            if (syncing[0]) return;
+            setSnap(snapBox.isSelected(), ((Number) moveBox.getValue()).doubleValue(), ((Number) turnBox.getValue()).doubleValue(), ((Number) scaleBox.getValue()).doubleValue());
+        };
+        snapBox.addActionListener(ev -> push.run());
+        for (javax.swing.JSpinner sp : new javax.swing.JSpinner[] {moveBox, turnBox, scaleBox}) {
+            sp.addChangeListener(ev -> push.run());
+            // the number at the left of its box, as typed
+            if (sp.getEditor() instanceof javax.swing.JSpinner.DefaultEditor de) {
+                de.getTextField().setHorizontalAlignment(javax.swing.JTextField.LEFT);
+                de.getTextField().setColumns(4);
+            }
+        }
+        final javax.swing.JLabel moveL = new javax.swing.JLabel("Move"), turnL = new javax.swing.JLabel("Turn (\u00b0)"), scaleL = new javax.swing.JLabel("Scale");
+        // Snap on a line of its own; under it, indented, the three steps: each a name over its box, in even columns
+        final javax.swing.JPanel amounts = new javax.swing.JPanel(new java.awt.GridLayout(2, 3, 10, 2));
+        amounts.setOpaque(false);
+        for (javax.swing.JLabel l : new javax.swing.JLabel[] {moveL, turnL, scaleL}) {
+            l.setFont(l.getFont().deriveFont(l.getFont().getSize2D() - 1f));
+            amounts.add(l);
+        }
+        amounts.add(moveBox);
+        amounts.add(turnBox);
+        amounts.add(scaleBox);
+        final javax.swing.JPanel amountsRow = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        amountsRow.setOpaque(false);
+        amountsRow.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 22, 4, 0));
+        amountsRow.add(amounts);
+        final javax.swing.JPanel steps = new javax.swing.JPanel();
+        steps.setOpaque(false);
+        steps.setLayout(new javax.swing.BoxLayout(steps, javax.swing.BoxLayout.Y_AXIS));
+        steps.setBorder(javax.swing.BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        snapBox.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        amountsRow.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        steps.add(snapBox);
+        steps.add(amountsRow);
+        final javax.swing.JLabel rules = new javax.swing.JLabel();
+        rules.setFont(rules.getFont().deriveFont(rules.getFont().getSize2D() - 1f));
         Runnable sync = () -> {
-            box.setSelected(enabled);
-            for (int i = 0; i < toggles.size(); i++) {
-                toggles.get(i).setEnabled(enabled);
-                toggles.get(i).setSelected(Mode.values()[i] == mode);
+            syncing[0] = true;
+            try {
+                box.setSelected(enabled);
+                boolean tiles = selectionHasTiles;
+                for (int i = 0; i < toggles.size(); i++) {
+                    Mode m = Mode.values()[i];
+                    boolean usable = !(m == Mode.SCALE && tiles);
+                    toggles.get(i).setEnabled(enabled && usable);
+                    toggles.get(i).setSelected(m == mode);
+                    toggles.get(i).setToolTipText("<html><b>" + m.label + "</b><br>" + m.tip + (usable ? "" : "<br><i>Tiles are selected, and tiles cannot be scaled.</i>") + "</html>");
+                }
+                snapBox.setSelected(snapOn);
+                moveBox.setValue(moveStep);
+                turnBox.setValue(turnStep);
+                scaleBox.setValue(scaleStep);
+                snapBox.setEnabled(enabled);
+                moveL.setEnabled(enabled);
+                // what tiles bind cannot be set: greyed while they are selected
+                turnBox.setEnabled(enabled && snapOn && !tiles);
+                turnL.setEnabled(enabled && !tiles);
+                scaleBox.setEnabled(enabled && snapOn && !tiles);
+                scaleL.setEnabled(enabled && !tiles);
+                moveBox.setEnabled(enabled && snapOn);
+                rules.setText(rulesText(tiles));
+                rules.setEnabled(enabled);
+            } finally {
+                syncing[0] = false;
             }
         };
         refreshers.add(sync);
@@ -1409,12 +1773,63 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         javax.swing.JPanel p = new javax.swing.JPanel();
         p.setOpaque(false);
         p.setLayout(new javax.swing.BoxLayout(p, javax.swing.BoxLayout.Y_AXIS));
-        for (javax.swing.JComponent c : new javax.swing.JComponent[] {box, modes, status}) {
+        for (javax.swing.JComponent c : new javax.swing.JComponent[] {box, modes, steps, rules, status}) {
             c.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
             p.add(c);
         }
         p.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 4, 4));
         return p;
+    }
+
+    /** For the checks: holds a drag still, as if a handle (MOVE: the X arrow; ROTATE: the Z ring; SCALE: the middle cube) had gone this far. */
+    void holdDrag(Mode kind, double amount) {
+        dragging = false;
+        if (mode != kind) setMode(kind); // the frame drawn has the handle held
+        TudeySceneModel.Entry[] sel = host.selection();
+        if (sel.length == 0) return;
+        Selected s = selected(sel);
+        dragSelected = s;
+        pivot0 = s.pivot.clone();
+        original = sel;
+        anyTile = s.tiles;
+        snapping = snapOn;
+        startAngle = 0;
+        stretchAxis = -1;
+        lastScale = 1;
+        lastDelta = v(0, 0, 0);
+        Mode was = mode;
+        mode = kind;
+        Frame fr = frame(s, pivot0);
+        mode = was;
+        Kind want = kind == Mode.MOVE ? Kind.AXIS : kind == Mode.ROTATE ? Kind.RING : Kind.CENTER;
+        int axis = kind == Mode.MOVE ? 0 : kind == Mode.ROTATE ? 2 : -1;
+        grabbed = new Handle(want, axis, 0, 0);
+        if (fr != null) for (Handle hd : fr.handles) if (hd.kind == want && hd.axis == axis) grabbed = hd;
+
+        if (kind == Mode.MOVE) lastDelta = v(snap(amount, groundStep(), false), 0, 0);
+        else if (kind == Mode.ROTATE) lastDelta = v(snap(amount, turnStepRad(anyTile, snapping, turnStep), false), 0, 0);
+        else lastScale = amount;
+        lastTransform = build();
+        dragging = true;
+    }
+
+    /** For the checks: lets go of a held drag, changing nothing. */
+    void releaseHeld() {
+        dragging = false;
+        grabbed = null;
+        original = null;
+        lastTransform = null;
+    }
+
+    /** For the checks: the amount a held drag stands at (moved, turned in radians, or scaled). */
+    double heldAmount() {
+        return grabbed == null ? Double.NaN : grabbed.kind == Kind.CENTER ? lastScale : lastDelta[0];
+    }
+
+    /** For the checks: how many flat strokes the last frame drew (the readout). */
+    int readoutStrokes() {
+        Prims p = pending;
+        return p == null ? 0 : p.flatLines.size();
     }
 
     /** For the checks: the handles of this frame, as the picking sees them. */

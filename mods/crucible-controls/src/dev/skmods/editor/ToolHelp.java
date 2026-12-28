@@ -12,7 +12,7 @@ final class ToolHelp {
 
     static {
         String sel = "The menu bar shows how many things are selected.";
-        String gizmo = "Tick <b>Gizmo</b> to get handles on the selection: arrows and squares to move it, rings to turn it, cubes to resize it (hold Shift to drag without snapping). One drag is one undo step.";
+        String gizmo = "Tick <b>Gizmo</b> to get handles on the selection: arrows and squares to move it, rings to turn it, cubes to resize it. <b>Snap</b> sets the step of each (hold Shift to drag the other way); with tiles selected everything moves by whole tiles and turns by 90°, and Scale is off. While dragging, the amount shows by the gizmo. One drag is one undo step.";
         TEXTS.put("arrow", "Click a thing to select it and edit its settings. Drag a selected thing to move it. " + sel + " " + gizmo);
         TEXTS.put("selector", "Drag a rectangle to select everything inside it. " + sel + " " + gizmo);
         TEXTS.put("mover", "Click a thing, or the selection, to pick it up. Move the mouse and click to put it down. The mouse wheel rotates what you carry (hold Shift for small steps).");
