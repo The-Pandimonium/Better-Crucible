@@ -96,6 +96,27 @@ final class ToolsDialog extends JDialog {
             }
         });
 
+        // a tool dragged to its place, and the check boxes toggled in a row, as in the Layers list
+        LayerDrag.install(table, new LayerDrag.Host() {
+            @Override
+            public int layerCount() {
+                return order.size();
+            }
+
+            @Override
+            public int first() {
+                return 0;
+            }
+
+            @Override
+            public void move(int from, int to) {
+                String id = order.remove(from);
+                order.add(to, id);
+                apply();
+                table.setRowSelectionInterval(to, to);
+            }
+        });
+
         JPanel buttonsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         buttonsRow.add(button("Move up", () -> move(-1)));
         buttonsRow.add(button("Move down", () -> move(1)));
@@ -109,7 +130,7 @@ final class ToolsDialog extends JDialog {
         }));
         JScrollPane scroll = new JScrollPane(table);
         scroll.setPreferredSize(new Dimension(300, 330));
-        JLabel hint = new JLabel("<html><body style='width:280px'>Tick the tools the tool bar shows. The order here is the order there. Select is always shown.</body></html>");
+        JLabel hint = new JLabel("<html><body style='width:280px'>Tick the tools the tool bar shows (hold the button on a box and move over others to tick several). The order here is the order there: drag a tool, or use Move up and Move down. Select is always shown.</body></html>");
         hint.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
         JPanel top = new JPanel(new BorderLayout());
         top.add(hint, BorderLayout.NORTH);
