@@ -485,7 +485,7 @@ final class WireModel {
         for (TudeySceneModel.Entry en : scene.getEntries()) {
             if (!hasConfig(en)) continue;
             try {
-                for (Slot s : slots(en, cfg)) for (Hop h : s.sends(scene, cfg)) if (real(h.signal)) out.add(h.signal);
+                for (Slot s : slots(en, cfg)) for (Hop h : s.allSends(scene, cfg)) if (real(h.signal)) out.add(h.signal);
                 for (String n : signalsOf(en, cfg)) if (real(n)) out.add(n);
             } catch (RuntimeException ignored) {
                 // a thing that cannot be read adds none
@@ -891,10 +891,80 @@ final class WireModel {
         /** How many other slots send through the same marker handler (changing this connection changes theirs too). */
         final int sharedWith;
 
+        /** Where in its action it is sent, when that is inside a choice (a random roll, an if or its otherwise, a switch): shown, not changed here. */
+        final String branch;
+
         Link(Hop hop, String via, int sharedWith) {
+            this(hop, via, sharedWith, null);
+        }
+
+        Link(Hop hop, String via, int sharedWith, String branch) {
             this.hop = hop;
             this.via = via;
             this.sharedWith = sharedWith;
+            this.branch = branch;
+        }
+    }
+
+    /** A signal sent inside a choice of an action: the hop, and in words where. */
+    record Branched(Hop hop, String where) {
+    }
+
+    /** The signals an action sends inside its choices (random rolls, ifs and otherwises, switches): those its plain sends leave out. */
+    static List<Branched> branched(ActionConfig a) {
+        List<Branched> out = new ArrayList<>();
+        List<ActionConfig> others = new ArrayList<>();
+        scanRoot(a, new ArrayList<>(), others);
+        for (ActionConfig o : others) inside(o, null, 0, 0, out, 0);
+        return out;
+    }
+
+    private static void inside(ActionConfig a, String where, int delay, int variance, List<Branched> out, int depth) {
+        if (a == null || depth > DEPTH) return;
+        if (a instanceof ActionConfig.Signal s) {
+            List<Hop> mine = new ArrayList<>();
+            if (s.name != null && tags(s.target, s.name, mine)) for (Hop h : mine) if (real(h.tag) && real(h.signal)) out.add(new Branched(new Hop(h.signal, h.tag, delay, variance), where == null ? "inside its action" : where));
+            return;
+        }
+        if (a instanceof ActionConfig.Compound c) {
+            if (c.actions != null) for (ActionConfig x : c.actions) inside(x, where, delay, variance, out, depth + 1);
+            return;
+        }
+        if (a instanceof ActionConfig.Delayed d) {
+            inside(d.action, where, delay + d.delay, variance + d.variance, out, depth + 1);
+            return;
+        }
+        if (a instanceof ActionConfig.Conditional c) {
+            String cond = Logic.condition(c.condition);
+            inside(c.action, "if " + cond, delay, variance, out, depth + 1);
+            inside(c.elseAction, "otherwise", delay, variance, out, depth + 1);
+            return;
+        }
+        if (a instanceof ActionConfig.Random r) {
+            float total = 0;
+            if (r.actions != null) for (ActionConfig.WeightedAction w : r.actions) total += w.weight;
+            if (r.actions != null) for (ActionConfig.WeightedAction w : r.actions)
+                inside(w.action, "random pick (" + Math.round(total <= 0 ? 0 : 100 * w.weight / total) + "%)", delay, variance, out, depth + 1);
+            return;
+        }
+        // any other action holding actions (a switch's cases, an action on other targets ...): what it holds, as one of its branches
+        String kind = Logic.words(a.getClass().getSimpleName());
+        for (Class<?> k = a.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Field f : k.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(a);
+                    String w = where != null ? where : "in its " + kind.toLowerCase(java.util.Locale.ROOT);
+                    if (v instanceof ActionConfig x) inside(x, w, delay, variance, out, depth + 1);
+                    else if (v instanceof Object[] arr) for (Object e : arr) {
+                        if (e instanceof ActionConfig x) inside(x, w, delay, variance, out, depth + 1);
+                        else if (e != null && !(e instanceof String)) for (Field g : e.getClass().getFields()) if (ActionConfig.class.isAssignableFrom(g.getType())) inside((ActionConfig) g.get(e), w, delay, variance, out, depth + 1);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // what cannot be read sends nothing
+                }
+            }
         }
     }
 
@@ -965,9 +1035,22 @@ final class WireModel {
             return null;
         }
 
+        /** Its connections that can be changed here (those inside a choice of its action are not). */
         List<Hop> hops(TudeySceneModel scene, ConfigManager cfg) {
             List<Hop> out = new ArrayList<>();
-            for (Link l : links(scene, cfg)) out.add(l.hop);
+            for (Link l : links(scene, cfg)) if (l.branch == null) out.add(l.hop);
+            return out;
+        }
+
+        /** The signals it sends inside the choices of its action (none for most). */
+        List<Branched> branched(TudeySceneModel scene, ConfigManager cfg) {
+            return new ArrayList<>();
+        }
+
+        /** Everything it sends, its plain sends and those inside choices: who it reaches. */
+        List<Hop> allSends(TudeySceneModel scene, ConfigManager cfg) {
+            List<Hop> out = new ArrayList<>(sends(scene, cfg));
+            for (Branched b : branched(scene, cfg)) out.add(b.hop());
             return out;
         }
 
@@ -1064,7 +1147,7 @@ final class WireModel {
             if (!hasConfig(en)) continue;
             for (Slot s : slots(en, cfg)) {
                 if (except != null && except.is(s)) continue;
-                for (Hop h : s.sends(scene, cfg)) if (tag.equals(h.tag)) return true;
+                for (Hop h : s.allSends(scene, cfg)) if (tag.equals(h.tag)) return true;
             }
         }
         return false;
@@ -1323,7 +1406,13 @@ final class WireModel {
         List<Link> links(TudeySceneModel scene, ConfigManager cfg) {
             List<Link> l = new ArrayList<>();
             for (Hop h : sends(scene, cfg)) l.add(new Link(h, null, 0));
+            for (Branched b : branched(scene, cfg)) l.add(new Link(b.hop(), null, 0, b.where()));
             return l;
+        }
+
+        @Override
+        List<Branched> branched(TudeySceneModel scene, ConfigManager cfg) {
+            return WireModel.branched(action(owner(scene), cfg));
         }
 
         @Override
@@ -1374,7 +1463,13 @@ final class WireModel {
         List<Link> links(TudeySceneModel scene, ConfigManager cfg) {
             List<Link> l = new ArrayList<>();
             for (Hop h : sends(scene, cfg)) l.add(new Link(h, null, 0));
+            for (Branched b : branched(scene, cfg)) l.add(new Link(b.hop(), null, 0, b.where()));
             return l;
+        }
+
+        @Override
+        List<Branched> branched(TudeySceneModel scene, ConfigManager cfg) {
+            return WireModel.branched(action(scene));
         }
 
         @Override
@@ -1618,7 +1713,7 @@ final class WireModel {
      */
     static TudeySceneModel.Entry ruleHome(TudeySceneModel scene, ConfigManager cfg, TudeySceneModel.Entry near) {
         Set<String> sendsTo = new LinkedHashSet<>();
-        for (Slot s : slots(near, cfg)) for (Hop h : s.sends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
+        for (Slot s : slots(near, cfg)) for (Hop h : s.allSends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
         Set<String> own = new LinkedHashSet<>(tagsOf(near, cfg));
         TudeySceneModel.Entry best = null;
         int bestRank = Integer.MAX_VALUE;
@@ -1634,7 +1729,7 @@ final class WireModel {
             else if (sendsTo.contains(tag)) rank = tag.startsWith("logic-") ? 0 : 1;
             else {
                 boolean controls = false;
-                if (!own.isEmpty()) for (Slot s : slots(e, cfg)) for (Hop h : s.sends(scene, cfg)) if (own.contains(h.tag)) controls = true;
+                if (!own.isEmpty()) for (Slot s : slots(e, cfg)) for (Hop h : s.allSends(scene, cfg)) if (own.contains(h.tag)) controls = true;
                 if (!controls) continue;
                 rank = tag.startsWith("logic-") ? 2 : 3;
             }
@@ -1671,7 +1766,7 @@ final class WireModel {
         List<OwnRule> out = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         Set<String> sendsTo = new LinkedHashSet<>();
-        for (Slot s : slots(thing, cfg)) for (Hop h : s.sends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
+        for (Slot s : slots(thing, cfg)) for (Hop h : s.allSends(scene, cfg)) if (h.tag != null) sendsTo.add(h.tag);
         Set<String> own = new LinkedHashSet<>(tagsOf(thing, cfg));
         for (TudeySceneModel.Entry m : scene.getEntries()) {
             if (m == thing || !hasConfig(m) || m.getKey().equals(thing.getKey())) continue;
@@ -1691,7 +1786,7 @@ final class WireModel {
             for (Slot s : slots(m, cfg)) {
                 if (!(s instanceof HandlerSlot)) continue;
                 boolean controls = false;
-                for (Hop h : s.sends(scene, cfg)) if (own.contains(h.tag)) controls = true;
+                for (Hop h : s.allSends(scene, cfg)) if (own.contains(h.tag)) controls = true;
                 int i = ((HandlerSlot) s).index;
                 if (controls && seen.add(m.getKey() + "#" + i)) out.add(new OwnRule(m, i, "In " + describe(m, cfg) + "; it sends signals to this"));
             }
@@ -1907,7 +2002,7 @@ final class WireModel {
         if (Math.abs((mb[0] + mb[2]) / 2 - x) > 0.01f || Math.abs((mb[1] + mb[3]) / 2 - y) > 0.01f) return false;
         for (TudeySceneModel.Entry s : scene.getEntries()) {
             if (s == marker || !hasConfig(s)) continue;
-            for (Slot sl : slots(s, cfg)) for (Hop h : sl.sends(scene, cfg)) if (tag.equals(h.tag)) return false;
+            for (Slot sl : slots(s, cfg)) for (Hop h : sl.allSends(scene, cfg)) if (tag.equals(h.tag)) return false;
         }
         return true;
     }

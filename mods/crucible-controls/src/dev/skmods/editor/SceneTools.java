@@ -259,7 +259,7 @@ final class SceneTools {
             tags.addAll(cache.tagsOf(e, cfg));
             if (e instanceof TudeySceneModel.TileEntry) continue; // tiles do not send
             int mine = 0;
-            for (WireModel.Slot s : WireModel.slots(e, cfg)) mine += s.sends(scene, cfg).size();
+            for (WireModel.Slot s : WireModel.slots(e, cfg)) mine += s.allSends(scene, cfg).size();
             if (mine > 0) wired++;
             sends += mine;
         }
@@ -316,7 +316,7 @@ final class SceneTools {
             if (!WireModel.hasConfig(e) || e instanceof TudeySceneModel.TileEntry) continue; // a tile does not send
             try {
                 for (WireModel.Slot s : WireModel.slots(e, cfg)) {
-                    for (WireModel.Hop h : s.sends(scene, cfg)) {
+                    for (WireModel.Hop h : s.allSends(scene, cfg)) {
                         if (h.tag == null || h.tag.isEmpty() || WireModel.isPlaceholder(h.tag)) continue;
                         List<TudeySceneModel.Entry> list = out.computeIfAbsent(h.tag, x -> new TreeMap<String, List<TudeySceneModel.Entry>>(String.CASE_INSENSITIVE_ORDER)).computeIfAbsent(h.signal == null ? "" : h.signal, x -> new ArrayList<>());
                         if (!holds(list, e)) list.add(e);

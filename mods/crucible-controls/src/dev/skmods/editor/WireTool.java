@@ -287,15 +287,30 @@ public final class WireTool extends EditorTool {
                 // a handler's signals are shown in its rule (Logic); the other slots are what it sends
                 List<WireModel.Slot> sends = new ArrayList<>();
                 for (WireModel.Slot s : slots) if (!(logic && s instanceof WireModel.HandlerSlot)) sends.add(s);
+                int mark = rows.getComponentCount();
                 if (!logic) rows.add(sendsHead(src, scene, cfg, sends));
                 else if (!sends.isEmpty()) rows.add(Ui.section("Sends", String.valueOf(sends.size())));
                 if (sends.isEmpty() && !logic) rows.add(Ui.wrap("It does not send any signals yet.", Ui.Role.MUTED, 300));
                 for (WireModel.Slot s : sends) rows.add(section(src, s, scene, cfg));
-                if (!logic) ownRules(src, scene, cfg, false);
+                foldRows(mark, keyOf(src, "sends"), sends.size() + " send" + (sends.size() == 1 ? "" : "s") + " hidden");
+                if (!logic) {
+                    mark = rows.getComponentCount();
+                    ownRules(src, scene, cfg, false);
+                    foldRows(mark, keyOf(src, "rules"), "rules hidden");
+                }
                 for (WireModel.Slot s : slots) addRays(drawn, src, s, scene, cfg);
-                if (logic) logic(src, scene, cfg, slots);
-                if (logic && !WireModel.isMarker(src)) ownRules(src, scene, cfg, true);
+                if (logic) {
+                    mark = rows.getComponentCount();
+                    logic(src, scene, cfg, slots);
+                    foldRows(mark, keyOf(src, "logic"), "rules hidden");
+                }
+                if (logic && !WireModel.isMarker(src)) {
+                    mark = rows.getComponentCount();
+                    ownRules(src, scene, cfg, true);
+                    foldRows(mark, keyOf(src, "marker rules"), "rules hidden");
+                }
                 addIncoming(drawn, src, scene, cfg);
+                addRuleRays(drawn, src, scene, cfg);
             } catch (RuntimeException ex) {
                 System.err.println("[editor] the wire list failed: " + ex);
                 ex.printStackTrace();
@@ -334,20 +349,22 @@ public final class WireTool extends EditorTool {
 
     /** One place a thing sends from: its connections, each a line, and what can be done with them. */
     private JPanel section(final TudeySceneModel.Entry src, final WireModel.Slot slot, final TudeySceneModel scene, final ConfigManager cfg) {
-        Ui.Card card = Ui.card(slot.editable() ? Ui.Tone.SIGNAL.color() : Ui.Tone.NEUTRAL.color());
+        // a rule of the thing that runs on something other than a signal (starting up, a timer, something entering) is purple; sends are orange
+        boolean event = slot instanceof WireModel.HandlerSlot h && h.signalName(src, cfg).isEmpty();
+        Ui.Tone tone = event ? Ui.Tone.TAG : Ui.Tone.SIGNAL;
+        Ui.Card card = Ui.card(slot.editable() ? tone.color() : Ui.Tone.NEUTRAL.color());
         JPanel body = Ui.stack(4);
         Ui.Text title = Ui.text(slot.title(), Ui.Role.HEADING);
-        title.setIcon(Ui.Glyph.OUT.icon(13, Ui.Tone.SIGNAL));
-        body.add(slot.editable() ? title : Ui.flow(title, Ui.chip("Fixed in its configuration", Ui.Tone.NEUTRAL)));
+        title.setIcon((event ? Ui.Glyph.BOLT : Ui.Glyph.OUT).icon(13, tone));
+        JComponent titleRow = slot.editable() ? title : Ui.flow(title, Ui.chip("Fixed in its configuration", Ui.Tone.NEUTRAL));
         List<WireModel.Link> links = slot.links(scene, cfg);
         String other = slot.other(scene, cfg);
         if (other != null) body.add(Ui.wrap("It " + other + ".", Ui.Role.SMALL, 280));
         if (links.isEmpty() && slot.editable()) body.add(Ui.text("It is not connected to anything yet.", Ui.Role.MUTED));
         boolean relayed = false;
-        for (WireModel.Link l : links) {
-            body.add(linkRow(src, slot, l, scene, cfg));
-            if (l.via != null) relayed = true;
-        }
+        for (WireModel.Link l : links) if (l.via != null) relayed = true;
+        linkLines(body, src, slot, links, scene, cfg);
+        linkRowsShown += links.size();
         sendRules(body, slot, relayed, scene, cfg);
         if (slot.editable()) {
             List<java.awt.Component> acts = new ArrayList<>();
@@ -362,7 +379,7 @@ public final class WireTool extends EditorTool {
             }, "Remove this handler from the marker.").danger());
             body.add(Ui.flow(acts.toArray(new java.awt.Component[0])));
         }
-        card.add(body, BorderLayout.CENTER);
+        card.add(foldable(keyOf(src, "send " + slot.title()), titleRow, body, links.size() + " connection" + (links.size() == 1 ? "" : "s")), BorderLayout.CENTER);
         return card;
     }
 
@@ -562,22 +579,25 @@ public final class WireTool extends EditorTool {
     private JPanel ruleRow(final TudeySceneModel.Entry m, final HandlerConfig[] all, final int at, String where, boolean withWhen, TudeySceneModel scene, ConfigManager cfg) {
         JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
         JPanel left = Ui.stack(2);
-        if (withWhen) {
-            Ui.Text when = Ui.wrap(Logic.when(all[at]), Ui.Role.HEADING, 200);
-            when.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
-            left.add(when);
-        }
+        JPanel steps = Ui.stack(2);
         Ui.Text head = Ui.wrap(where, Ui.Role.SMALL, 220);
         head.setIcon(Ui.Glyph.MARKER.icon(11, Ui.Tone.NEUTRAL));
-        left.add(head);
+        steps.add(head);
         List<Logic.Line> lines = Logic.does(Logic.action(all[at]));
         int shown = 0;
         for (Logic.Line l : lines) {
             if (++shown > 6) {
-                left.add(Ui.text("...and " + (lines.size() - 6) + " more steps.", Ui.Role.MUTED));
+                steps.add(Ui.text("...and " + (lines.size() - 6) + " more steps.", Ui.Role.MUTED));
                 break;
             }
-            left.add(line(l.depth, l.kind, l.text));
+            steps.add(line(l.depth, l.kind, l.text));
+        }
+        if (withWhen) { // the rule folds to its "when" line
+            Ui.Text when = Ui.wrap(Logic.when(all[at]), Ui.Role.HEADING, 200);
+            when.setIcon(Ui.Glyph.BOLT.icon(13, Ui.Tone.ACCENT));
+            left.add(foldable(keyOf(m, "rule " + at + " " + Logic.when(all[at])), when, steps, lines.size() + " step" + (lines.size() == 1 ? "" : "s")));
+        } else {
+            left.add(steps);
         }
         row.add(left, BorderLayout.CENTER);
         row.add((withWhen ? (java.util.function.Function<JComponent[], JComponent>) Ui::actionsTop : (java.util.function.Function<JComponent[], JComponent>) Ui::actions).apply(new JComponent[] {
@@ -592,7 +612,280 @@ public final class WireTool extends EditorTool {
         return row;
     }
 
-    /** One connection: the signal, where it goes (with the tag), its timer and the marker it passes through, and buttons for it. */
+    // ---- folding, and connections in a line ----
+
+    /** What is folded away, by a key of the part (kept while the editor runs, for every thing shown). */
+    private static final Set<String> folded = new java.util.HashSet<>();
+
+    /** The filter of the Answers To list: the signals whose senders are shown (all when none), for the thing shown. */
+    private final Set<String> heardFilter = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    private Object heardFilterOf;
+
+    /**
+     * A part with a head that folds the rest away and back: a click on the head (anywhere but its buttons) does it, and the chevron at its left shows
+     * which way it is. {@code summary} is shown beside the head only while folded (what is hidden, in a few words).
+     */
+    static JPanel foldable(String key, JComponent head, JComponent body, String summary) {
+        JPanel out = Ui.stack(3);
+        JPanel top = Ui.clear(new Packed(new BorderLayout(4, 0)));
+        // the body in a holder no taller than it needs: a column with more room than its parts need (its height worked out before a fold or an
+        // unfold) would spread the rest between them, as gaps
+        JPanel holder = Ui.clear(new Packed(new BorderLayout()));
+        holder.add(body, BorderLayout.CENTER);
+        JLabel chevron = new JLabel();
+        JLabel hidden = Ui.text(summary == null ? "" : summary, Ui.Role.MUTED);
+        top.add(chevron, BorderLayout.WEST);
+        top.add(head, BorderLayout.CENTER);
+        if (summary != null) top.add(hidden, BorderLayout.SOUTH);
+        top.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        top.setToolTipText("Click to fold or unfold.");
+        Runnable show = () -> {
+            boolean shut = folded.contains(key);
+            chevron.setIcon((shut ? Ui.Glyph.CHEVRON_RIGHT : Ui.Glyph.CHEVRON_DOWN).icon(12, Ui.Tone.NEUTRAL));
+            holder.setVisible(!shut);
+            hidden.setVisible(shut && summary != null);
+            // the sizes Swing keeps of what is inside are of before (a line of chips has its height only at the width it is laid out at; one
+            // inside a fold that was shut has none): all of them are worked out again, now and once more when that layout is done
+            relayout(out);
+            SwingUtilities.invokeLater(() -> relayout(out));
+        };
+        java.awt.event.MouseAdapter click = new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) return;
+                if (!folded.remove(key)) folded.add(key);
+                show.run();
+            }
+        };
+        top.addMouseListener(click);
+        chevron.addMouseListener(click);
+        top.setAlignmentX(LEFT_ALIGNMENT);
+        out.add(top);
+        out.add(holder);
+        show.run();
+        return out;
+    }
+
+    /** Lays out a part again from scratch: every size kept of what is in it is forgotten, and the panel it is in makes room for what it needs now. */
+    static void relayout(java.awt.Container part) {
+        forget(part);
+        java.awt.Container c = part;
+        while (c.getParent() != null && !(c.getParent() instanceof javax.swing.JViewport)) c = c.getParent();
+        c.revalidate();
+        c.repaint();
+    }
+
+    private static void forget(java.awt.Component c) {
+        c.invalidate();
+        if (c instanceof JComponent j) j.putClientProperty("skmods.wrap.asked", null); // the lines of chips may ask for room again
+        if (c instanceof java.awt.Container k) for (java.awt.Component child : k.getComponents()) forget(child);
+    }
+
+    /** A panel never taller than it needs (in a column it is not stretched). */
+    static final class Packed extends JPanel {
+        Packed(java.awt.LayoutManager layout) {
+            super(layout);
+            setAlignmentX(LEFT_ALIGNMENT);
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
+    }
+
+    /** A thing's chip with a comma after it (the two wrap to the next line together). */
+    static JComponent comma(JComponent chip) {
+        JPanel p = Ui.clear(new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)));
+        p.add(chip);
+        JLabel c = new JLabel(",");
+        c.setFont(Ui.font(java.awt.Font.BOLD, 16f));
+        c.setForeground(Ui.text());
+        c.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 1));
+        p.add(c);
+        return p;
+    }
+
+    /** Commas after all the things of a line but the last ({@code from} is where they start in it). */
+    static void commas(List<java.awt.Component> parts, int from, int to) {
+        for (int i = from; i < to - 1; i++) if (parts.get(i) instanceof Ui.Chip c) parts.set(i, comma(c));
+    }
+
+    /** The parts added to the panel's list since {@code mark} folded under the first of them (a section's head). */
+    private void foldRows(int mark, String key, String summary) {
+        if (rows.getComponentCount() <= mark) return;
+        List<Component> parts = new ArrayList<>();
+        for (int i = mark; i < rows.getComponentCount(); i++) parts.add(rows.getComponent(i));
+        for (Component c : parts) rows.remove(c);
+        Component head = null;
+        JPanel body = Ui.stack(8);
+        for (Component c : parts) {
+            if (c instanceof Box.Filler) continue; // the gaps of the list: the body has its own
+            if (head == null) head = c;
+            else body.add(c);
+        }
+        if (head == null) return;
+        if (body.getComponentCount() == 0) {
+            rows.add(head);
+            return;
+        }
+        rows.add(foldable(key, (JComponent) head, body, summary));
+    }
+
+    /** The line between the signals of a list (each signal's line, or lines, between two of them). */
+    static JComponent divider() {
+        JComponent d = new JComponent() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                g.setColor(Ui.line());
+                g.fillRect(0, getHeight() / 2, getWidth(), 1);
+            }
+        };
+        d.setPreferredSize(new Dimension(10, 9));
+        d.setMinimumSize(new Dimension(0, 9));
+        d.setMaximumSize(new Dimension(Integer.MAX_VALUE, 9));
+        d.setAlignmentX(LEFT_ALIGNMENT);
+        return d;
+    }
+
+    /** A key for a part of the thing shown. */
+    private String keyOf(TudeySceneModel.Entry src, String part) {
+        return String.valueOf(src.getKey()) + "|" + part;
+    }
+
+    /** A thing as a small chip that opens a menu when clicked: the thing's name, its tag in the tip. */
+    private Ui.Chip thingChip(String text, Ui.Tone tone, String tip, java.util.function.Consumer<javax.swing.JPopupMenu> menu) {
+        Ui.Chip c = Ui.chip(text, tone);
+        c.setToolTipText(tip);
+        c.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        c.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+                menu.accept(m);
+                if (m.getComponentCount() > 0) m.show(c, 0, c.getHeight());
+            }
+        });
+        return c;
+    }
+
+    private static javax.swing.JMenuItem item(String text, Runnable run) {
+        javax.swing.JMenuItem i = new javax.swing.JMenuItem(text);
+        i.addActionListener(e -> run.run());
+        return i;
+    }
+
+    /** Go to a thing, and show its wiring instead of this one's (the first part of every thing chip's menu). */
+    private void thingItems(javax.swing.JPopupMenu m, TudeySceneModel.Entry t, ConfigManager cfg) {
+        m.add(item("Go to " + WireModel.describe(t, cfg), () -> showTarget(t, cfg, 5f)));
+        m.add(item("Show Its Wiring", () -> {
+            sourceKey = t.getKey();
+            _editor.setSelection(t);
+            rebuild();
+        }));
+    }
+
+    /** How many things a line names at most (the rest are counted). */
+    private static final int LINE_MAX = 12;
+
+    /**
+     * A send's connections, a line for each signal: "signal → B, C, D". Each thing is a chip whose menu goes to it, shows its wiring, and changes,
+     * times or removes the connection that reaches it. Connections with a timer, or through a marker, get lines of their own.
+     */
+    private void linkLines(JPanel body, final TudeySceneModel.Entry src, final WireModel.Slot slot, List<WireModel.Link> links, final TudeySceneModel scene, final ConfigManager cfg) {
+        java.util.Map<String, List<WireModel.Link>> bySignal = new java.util.LinkedHashMap<>();
+        for (WireModel.Link l : links) bySignal.computeIfAbsent(l.hop.signal + "\u0000" + (l.hop.timed() ? l.hop.timerText() : "") + "\u0000" + (l.via == null ? "" : l.via) + "\u0000" + (l.branch == null ? "" : l.branch), k -> new ArrayList<>()).add(l);
+        boolean firstGroup = true;
+        for (List<WireModel.Link> group : bySignal.values()) {
+            if (!firstGroup) body.add(divider());
+            firstGroup = false;
+            WireModel.Link first = group.get(0);
+            List<java.awt.Component> parts = new ArrayList<>();
+            if (first.branch != null) {
+                // sent inside a choice of the action: where, first (it is changed in the rule, not here)
+                Ui.Chip b = Ui.chip(first.branch, Ui.Tone.PINK, first.branch.startsWith("random") ? Ui.Glyph.DICE : first.branch.startsWith("otherwise") ? Ui.Glyph.SWAP : Ui.Glyph.FILTER);
+                b.setToolTipText("Sent only " + first.branch + ". It is part of a choice in the action: change it in the rule (Edit).");
+                parts.add(b);
+            }
+            parts.add(Ui.chip(first.hop.signal, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL));
+            if (first.hop.timed()) parts.add(Ui.chip(first.hop.timerText(), Ui.Tone.TIMER, Ui.Glyph.TIMER));
+            parts.add(new JLabel(Ui.Glyph.ARROW.icon(12, Ui.Tone.NEUTRAL)));
+            int named = 0, more = 0;
+            int thingsFrom = parts.size();
+            java.util.Map<Object, TudeySceneModel.Entry> things = new java.util.LinkedHashMap<>();
+            java.util.Map<Object, List<WireModel.Link>> through = new java.util.HashMap<>();
+            for (final WireModel.Link link : group) {
+                final List<TudeySceneModel.Entry> hit = targets(scene, cfg, link.hop.tag, src);
+                if (hit.isEmpty()) {
+                    parts.add(thingChip("nothing has \u201c" + link.hop.tag + "\u201d", Ui.Tone.ERROR, "Nothing has the tag \u201c" + link.hop.tag + "\u201d. Click to change or remove the connection.", m -> linkItems(m, slot, link, scene, cfg)));
+                    continue;
+                }
+                for (TudeySceneModel.Entry t : hit) {
+                    things.putIfAbsent(t.getKey(), t);
+                    through.computeIfAbsent(t.getKey(), k -> new ArrayList<>()).add(link);
+                }
+            }
+            // things of one name (copies at one place) are one chip, counted
+            java.util.Map<String, List<TudeySceneModel.Entry>> byName = new java.util.LinkedHashMap<>();
+            for (TudeySceneModel.Entry t : things.values()) byName.computeIfAbsent(WireModel.describe(t, cfg), k -> new ArrayList<>()).add(t);
+            for (var en : byName.entrySet()) {
+                if (named >= LINE_MAX) {
+                    more += en.getValue().size();
+                    continue;
+                }
+                named++;
+                final List<TudeySceneModel.Entry> same = en.getValue();
+                final TudeySceneModel.Entry t = same.get(0);
+                final List<WireModel.Link> via = new ArrayList<>();
+                for (TudeySceneModel.Entry s : same) for (WireModel.Link l : through.get(s.getKey())) if (!via.contains(l)) via.add(l);
+                Set<String> tags = new TreeSet<>();
+                for (WireModel.Link l : via) tags.add(l.hop.tag);
+                parts.add(thingChip(en.getKey() + (same.size() > 1 ? " \u00d7" + same.size() : ""), Ui.Tone.TAG,
+                    (same.size() > 1 ? same.size() + " things of this name. " : "") + (tags.size() == 1 ? "Tag \u201c" + tags.iterator().next() + "\u201d" : "Tags " + String.join(", ", tags))
+                        + ". Click for Go, its wiring, and the connection" + (via.size() > 1 ? "s" : "") + ".", m -> {
+                        thingItems(m, t, cfg);
+                        if (same.size() > 1) m.add(item("Select All " + same.size(), () -> _editor.setSelection(same.toArray(new TudeySceneModel.Entry[0]))));
+                        for (WireModel.Link l : via) linkItems(m, slot, l, scene, cfg);
+                    }));
+            }
+            commas(parts, thingsFrom, parts.size());
+            if (more > 0) parts.add(Ui.text("+" + more + " more", Ui.Role.MUTED));
+            body.add(Ui.flow(parts.toArray(new java.awt.Component[0])));
+            if (first.via != null) {
+                Ui.Text via = Ui.wrap("Through " + first.via + (first.sharedWith > 0 ? ", shared with " + first.sharedWith + " other connection" + (first.sharedWith == 1 ? "" : "s") + " (changing it changes " + (first.sharedWith == 1 ? "that one" : "them") + " too)." : "."), Ui.Role.SMALL, 240);
+                via.setIcon(Ui.Glyph.MARKER.icon(11, Ui.Tone.NEUTRAL));
+                body.add(via);
+            }
+        }
+    }
+
+    /** The menu items for one connection: change it, its timer, remove it (when the send can be changed). */
+    private void linkItems(javax.swing.JPopupMenu m, final WireModel.Slot slot, final WireModel.Link link, final TudeySceneModel scene, final ConfigManager cfg) {
+        if (!slot.editable()) return;
+        if (link.branch != null) {
+            if (m.getComponentCount() > 0) m.addSeparator();
+            javax.swing.JMenuItem i = new javax.swing.JMenuItem("Sent " + link.branch + ": change it in the rule");
+            i.setEnabled(false);
+            m.add(i);
+            return;
+        }
+        if (m.getComponentCount() > 0) m.addSeparator();
+        m.add(item("Change This Connection...", () -> connect(slot, link, null)));
+        if (link.hop.timed()) {
+            m.add(item("Change the Timer (" + link.hop.timerText() + ")...", () -> {
+                int[] t = askTimer(link.hop.delay, link.hop.variance);
+                if (t != null) done(WireModel.timer(scene, cfg, slot, link, t[0], t[1]));
+            }));
+            m.add(item("Send at Once (No Timer)", () -> done(WireModel.timer(scene, cfg, slot, link, 0, 0))));
+        } else {
+            m.add(item("Add a Timer...", () -> {
+                int[] t = askTimer(1000, 0);
+                if (t != null) done(WireModel.timer(scene, cfg, slot, link, t[0], t[1]));
+            }));
+        }
+        m.add(item("Remove the Connection to \u201c" + link.hop.tag + "\u201d", () -> done(WireModel.remove(scene, cfg, slot, link))));
+    }
+
     private JPanel linkRow(final TudeySceneModel.Entry src, final WireModel.Slot slot, final WireModel.Link link, final TudeySceneModel scene, final ConfigManager cfg) {
         JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
         final List<TudeySceneModel.Entry> hit = targets(scene, cfg, link.hop.tag, src);
@@ -677,73 +970,118 @@ public final class WireTool extends EditorTool {
         JPanel body = Ui.stack(4);
         Ui.Text head = Ui.text("Answers To", Ui.Role.HEADING);
         head.setIcon(Ui.Glyph.IN.icon(13, Ui.Tone.TAG));
-        body.add(head);
         String tag = WireModel.tagOf(p, cfg);
         Set<String> signals = WireModel.signalsOf(p, cfg);
         if (tag == null) {
             body.add(Ui.wrap(WireModel.tagControl(p, cfg) != null ? "It has no tag yet. Wiring something to it will give it one." : "It has no tag, so nothing can be wired to it.", Ui.Role.MUTED, 280));
         }
+        if (!p.getKey().equals(heardFilterOf)) { // another thing: its list starts unfiltered
+            heardFilter.clear();
+            heardFilterOf = p.getKey();
+        }
         // who sends to the tag, and with which signals
         List<Object[]> senders = new ArrayList<>();
-        Set<String> heard = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        java.util.Map<String, Integer> heard = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (tag != null) {
             for (TudeySceneModel.Entry s : scene.getEntries()) {
                 if (!WireModel.hasConfig(s) || s.getKey().equals(p.getKey())) continue;
                 for (WireModel.Slot slot : WireModel.slots(s, cfg)) {
-                    for (WireModel.Hop h : slot.sends(scene, cfg)) {
+                    for (WireModel.Hop h : slot.allSends(scene, cfg)) {
                         if (tag.equals(h.tag)) {
                             senders.add(new Object[] {s, slot, h});
-                            heard.add(h.signal);
+                            heard.merge(h.signal, 1, Integer::sum);
                         }
                     }
                 }
             }
         }
+        JComponent headRow = head;
         if (tag != null) {
+            headRow = Ui.flow(head, Ui.chip(tag, Ui.Tone.TAG, Ui.Glyph.TAG));
+            // the signals it reacts to (and any others sent to it), each a filter of the list of senders below
+            Set<String> all = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            all.addAll(signals);
+            all.addAll(heard.keySet());
+            JPanel list = Ui.stack(3);
             List<java.awt.Component> chips = new ArrayList<>();
-            chips.add(Ui.chip(tag, Ui.Tone.TAG, Ui.Glyph.TAG));
-            for (String s : signals) {
-                boolean sent = heard.contains(s) || ServerSignals.sent(s);
-                Ui.Chip c = Ui.chip(s, sent ? Ui.Tone.SIGNAL : Ui.Tone.WARNING, Ui.Glyph.SIGNAL);
-                c.setToolTipText(sent ? "It reacts to \u201c" + s + "\u201d, and something sends it." : "It reacts to \u201c" + s + "\u201d, but nothing sends it yet.");
-                chips.add(c);
+            List<Ui.Toggle> toggles = new ArrayList<>();
+            Runnable[] fill = new Runnable[1];
+            for (String s : all) {
+                int n = heard.getOrDefault(s, 0);
+                boolean sent = n > 0 || ServerSignals.sent(s);
+                boolean listens = signals.contains(s);
+                Ui.Toggle t = Ui.toggle(s + (n > 0 ? "  " + n : ""), !listens ? Ui.Tone.NEUTRAL : sent ? Ui.Tone.SIGNAL : Ui.Tone.WARNING, heardFilter.contains(s), null);
+                t.setToolTipText((listens ? (sent ? "It reacts to \u201c" + s + "\u201d, and " + (n > 0 ? n + " thing" + (n == 1 ? " sends" : "s send") + " it" : "the game sends it") : "It reacts to \u201c" + s + "\u201d, but nothing sends it yet")
+                    : "\u201c" + s + "\u201d is sent to it, but it has no rule for it") + ". Click to show only the senders of this signal (click more to add them; none chosen shows all).");
+                t.addActionListener(ev -> {
+                    if (t.isSelected()) heardFilter.add(s);
+                    else heardFilter.remove(s);
+                    fill[0].run();
+                });
+                toggles.add(t);
+                chips.add(t);
             }
-            body.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
+            if (!chips.isEmpty()) body.add(Ui.flow(chips.toArray(new java.awt.Component[0])));
             boolean fromGame = false;
             for (String s : signals) if (ServerSignals.sent(s)) fromGame = true;
             if (senders.isEmpty()) body.add(Ui.wrap(fromGame ? "Nothing in the level sends to it. The game itself sends the signals it reacts to (for example, a control point's capture)." : "Nothing sends to it yet.", Ui.Role.MUTED, 280));
-            else body.add(Ui.text("Heard From", Ui.Role.SMALL));
-            int n = 0;
-            for (Object[] o : senders) {
-                if (++n > 30) {
-                    body.add(Ui.text("...and " + (senders.size() - 30) + " more.", Ui.Role.MUTED));
-                    break;
+            body.add(list);
+            // the senders, a line for each signal: "A, B, C → open"
+            fill[0] = () -> {
+                list.removeAll();
+                java.util.Map<String, List<Object[]>> bySignal = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                for (Object[] o : senders) {
+                    WireModel.Hop h = (WireModel.Hop) o[2];
+                    if (!heardFilter.isEmpty() && !heardFilter.contains(h.signal)) continue;
+                    bySignal.computeIfAbsent(h.signal + "\u0000" + (h.timed() ? h.timerText() : ""), k -> new ArrayList<>()).add(o);
                 }
-                final TudeySceneModel.Entry s = (TudeySceneModel.Entry) o[0];
-                WireModel.Slot slot = (WireModel.Slot) o[1];
-                WireModel.Hop h = (WireModel.Hop) o[2];
-                JPanel row = Ui.clear(new JPanel(new BorderLayout(6, 0)));
-                JPanel left = Ui.stack(1);
-                left.add(Ui.flow(Ui.chip(h.signal, Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL), Ui.text(WireModel.describe(s, cfg), Ui.Role.BODY),
-                    h.timed() ? Ui.chip(h.timerText(), Ui.Tone.TIMER, Ui.Glyph.TIMER) : null));
-                left.add(Ui.text(slot.title(), Ui.Role.SMALL));
-                row.add(left, BorderLayout.CENTER);
-                row.add(Ui.actions(Ui.icon(Ui.Glyph.GO, () -> showTarget(s, cfg, 5f), "Move the camera to it."),
-                    Ui.icon(Ui.Glyph.WIRE, () -> {
-                        sourceKey = s.getKey();
-                        _editor.setSelection(s);
-                        rebuild();
-                    }, "Show its wiring instead.")), BorderLayout.EAST);
-                row.setAlignmentX(LEFT_ALIGNMENT);
-                body.add(row);
-            }
+                for (var en : bySignal.entrySet()) {
+                    if (list.getComponentCount() > 0) list.add(divider());
+                    List<java.awt.Component> parts = new ArrayList<>();
+                    int named = 0, more = 0;
+                    Set<Object> seen = new java.util.HashSet<>();
+                    java.util.Map<String, List<Object[]>> byName = new java.util.LinkedHashMap<>();
+                    for (Object[] o : en.getValue()) {
+                        TudeySceneModel.Entry s = (TudeySceneModel.Entry) o[0];
+                        if (seen.add(s.getKey())) byName.computeIfAbsent(WireModel.describe(s, cfg), k -> new ArrayList<>()).add(o);
+                    }
+                    for (var bn : byName.entrySet()) {
+                        if (++named > LINE_MAX) {
+                            more += bn.getValue().size();
+                            continue;
+                        }
+                        final List<Object[]> same = bn.getValue();
+                        final TudeySceneModel.Entry s = (TudeySceneModel.Entry) same.get(0)[0];
+                        WireModel.Slot slot = (WireModel.Slot) same.get(0)[1];
+                        parts.add(thingChip(bn.getKey() + (same.size() > 1 ? " \u00d7" + same.size() : ""), Ui.Tone.NEUTRAL,
+                            (same.size() > 1 ? same.size() + " things of this name. " : "") + "Sent from its \u201c" + slot.title() + "\u201d. Click for Go and its wiring.", m -> {
+                                thingItems(m, s, cfg);
+                                if (same.size() > 1) {
+                                    List<TudeySceneModel.Entry> all2 = new ArrayList<>();
+                                    for (Object[] o : same) all2.add((TudeySceneModel.Entry) o[0]);
+                                    m.add(item("Select All " + same.size(), () -> _editor.setSelection(all2.toArray(new TudeySceneModel.Entry[0]))));
+                                }
+                            }));
+                    }
+                    commas(parts, 0, parts.size());
+                    if (more > 0) parts.add(Ui.text("+" + more + " more", Ui.Role.MUTED));
+                    String[] sigTimer = en.getKey().split("\u0000", -1);
+                    parts.add(new JLabel(Ui.Glyph.ARROW.icon(12, Ui.Tone.NEUTRAL)));
+                    if (!sigTimer[1].isEmpty()) parts.add(Ui.chip(sigTimer[1], Ui.Tone.TIMER, Ui.Glyph.TIMER));
+                    parts.add(Ui.chip(sigTimer[0], Ui.Tone.SIGNAL, Ui.Glyph.SIGNAL));
+                    list.add(Ui.flow(parts.toArray(new java.awt.Component[0])));
+                }
+                if (!senders.isEmpty() && bySignal.isEmpty()) list.add(Ui.text("Nothing sends the chosen signals.", Ui.Role.MUTED));
+                list.revalidate();
+                list.repaint();
+            };
+            fill[0].run();
         }
-        card.add(body, BorderLayout.CENTER);
+        card.add(foldable(keyOf(p, "answers"), headRow, body, senders.isEmpty() ? null : senders.size() + " connection" + (senders.size() == 1 ? "" : "s") + " in"), BorderLayout.CENTER);
         return card;
     }
 
     // ---- logic: what a handling marker does, as rules ----
-
     /** The rules of a thing that has handlers: "When ... [if ...] do ...", each to change, copy, move or take away; and a way to add one. */
     private void logic(TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg, List<WireModel.Slot> slots) {
         final HandlerConfig[] all = WireModel.logicOf(src, cfg);
@@ -793,9 +1131,12 @@ public final class WireTool extends EditorTool {
             }
             if (!links.isEmpty()) body.add(Ui.text("Connections", Ui.Role.SMALL));
         }
-        for (WireModel.Link l : links) body.add(linkRow(src, wired, l, scene, cfg));
+        if (wired != null) linkLines(body, src, wired, links, scene, cfg);
         linkRowsShown += links.size();
-        card.add(body, BorderLayout.CENTER);
+        // the rule folds to its "when" line (its buttons stay)
+        body.remove(head);
+        if (body.getComponentCount() > 0 && body.getComponent(0) instanceof Box.Filler) body.remove(0);
+        card.add(foldable(keyOf(src, "rule " + i + " " + Logic.when(h)), head, body, links.isEmpty() ? null : links.size() + " connection" + (links.size() == 1 ? "" : "s")), BorderLayout.CENTER);
         final int at = i;
         List<JComponent> acts = new ArrayList<>();
         acts.add(Ui.icon(Ui.Glyph.EDIT, () -> editRule(src, scene, cfg, all, at, false), "Change this rule."));
@@ -1180,7 +1521,7 @@ public final class WireTool extends EditorTool {
 
     // ---- the striped rays ----
 
-    private static final float[] ORANGE = {1f, 0.55f, 0.1f}, CYAN = {0.2f, 0.8f, 1f}, GREEN = {0.2f, 1f, 0.3f};
+    private static final float[] ORANGE = {1f, 0.55f, 0.1f}, CYAN = {0.2f, 0.8f, 1f}, GREEN = {0.2f, 1f, 0.3f}, PINK = {1f, 0.45f, 0.8f};
 
     private static float[] centre(TudeySceneModel.Entry e, ConfigManager cfg) {
         float[] b = WireModel.bounds(e, cfg);
@@ -1206,7 +1547,8 @@ public final class WireTool extends EditorTool {
                 if (++drawnTargets > 40) break; // a floor of trap tiles shares one tag: the first forty are enough to see where it is
                 float[] to = centre(t, cfg);
                 float startZ = l.via != null && via != null ? zOf(via, scene, cfg) - base : 0f;
-                into.add(new Rays.Ray(start[0], start[1], to[0], to[1], ORANGE[0], ORANGE[1], ORANGE[2], true).between(startZ, zOf(t, scene, cfg) - base));
+                float[] c = l.branch != null ? PINK : ORANGE; // a send inside a choice (a random roll, an if) is pink: it may not happen
+                into.add(new Rays.Ray(start[0], start[1], to[0], to[1], c[0], c[1], c[2], true).between(startZ, zOf(t, scene, cfg) - base));
             }
         }
     }
@@ -1219,10 +1561,38 @@ public final class WireTool extends EditorTool {
         for (TudeySceneModel.Entry s : scene.getEntries()) {
             if (!WireModel.hasConfig(s) || s.getKey().equals(dst.getKey())) continue;
             boolean sends = false;
-            for (WireModel.Slot slot : WireModel.slots(s, cfg)) for (WireModel.Hop h : slot.sends(scene, cfg)) if (tag.equals(h.tag)) sends = true;
+            for (WireModel.Slot slot : WireModel.slots(s, cfg)) for (WireModel.Hop h : slot.allSends(scene, cfg)) if (tag.equals(h.tag)) sends = true;
             if (!sends) continue;
             float[] from = centre(s, cfg);
             into.add(new Rays.Ray(from[0], from[1], to[0], to[1], CYAN[0], CYAN[1], CYAN[2], true).between(zOf(s, scene, cfg) - zOf(dst, scene, cfg), 0f));
+        }
+    }
+
+    /**
+     * The rays of the rules kept for a thing in handling markers (an area's rules, say, live in a marker beside it): from the thing to the marker,
+     * and from the marker to everything the rule sends to, as for the thing's own sends.
+     */
+    private void addRuleRays(List<Rays.Ray> into, TudeySceneModel.Entry src, TudeySceneModel scene, ConfigManager cfg) {
+        final float base = zOf(src, scene, cfg);
+        float[] from = centre(src, cfg);
+        Set<Object> joined = new java.util.HashSet<>();
+        for (WireModel.OwnRule r : WireModel.rulesFor(scene, cfg, src)) {
+            float[] m = centre(r.marker, cfg);
+            float mz = zOf(r.marker, scene, cfg) - base;
+            if (joined.add(r.marker.getKey())) into.add(new Rays.Ray(from[0], from[1], m[0], m[1], CYAN[0], CYAN[1], CYAN[2], true).between(0f, mz));
+            for (WireModel.Slot s : WireModel.slots(r.marker, cfg)) {
+                if (!(s instanceof WireModel.HandlerSlot h) || h.index != r.index) continue;
+                for (WireModel.Link l : s.links(scene, cfg)) {
+                    int n = 0;
+                    for (TudeySceneModel.Entry t : targets(scene, cfg, l.hop.tag, r.marker)) {
+                        if (t.getKey().equals(src.getKey()) || ++n > 40) continue; // to the thing itself: the ray that comes in shows it
+                        float[] to = centre(t, cfg);
+                        float[] c = l.branch != null ? PINK : ORANGE;
+                        into.add(new Rays.Ray(m[0], m[1], to[0], to[1], c[0], c[1], c[2], true).between(mz, zOf(t, scene, cfg) - base));
+                    }
+                }
+                break;
+            }
         }
     }
 
