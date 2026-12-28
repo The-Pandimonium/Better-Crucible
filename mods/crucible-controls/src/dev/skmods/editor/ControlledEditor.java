@@ -827,9 +827,16 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
      */
     @Override
     protected void configureToolGridLayout() {
+        if (toolBarHider != null) toolBarHider.set(false); // the setting of the vertical tool bar was changed: the tools are shown again
         super.configureToolGridLayout();
         if (_toolgrid != null && _toolgrid.getOrientation() == javax.swing.SwingConstants.VERTICAL) ToolGridLayout.install(_toolgrid);
+        if (_toolgrid != null && _toolbar != null && _toolbar.getParent() != null) {
+            if (toolBarHider == null) toolBarHider = new ToolBarHider(_toolgrid, _toolbar.getParent());
+            toolBarHider.update(); // the arrow that hides the vertical tool bar (not in the horizontal one)
+        }
     }
+
+    private ToolBarHider toolBarHider;
 
     /** The tool bar is complete: its buttons are kept by tool, and it is arranged as the Tools menu says. */
     private void captureToolbar(javax.swing.JComponent toolbar) {
@@ -850,6 +857,7 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         for (String id : ToolLayout.order(new ArrayList<>(toolButtons.keySet()))) {
             if (ToolLayout.visible(id)) toolbarComponent.add(toolButtons.get(id));
         }
+        if (toolBarHider != null && toolbarComponent == _toolgrid) toolBarHider.update(); // the buttons were taken out and put back: the arrow too
         toolbarComponent.revalidate();
         toolbarComponent.repaint();
         java.awt.Container up = toolbarComponent.getParent();
