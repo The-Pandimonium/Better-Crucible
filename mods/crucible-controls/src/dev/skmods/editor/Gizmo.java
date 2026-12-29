@@ -1043,6 +1043,13 @@ final class Gizmo implements MouseListener, MouseMotionListener {
                 previewing = false;
                 host.clearPreview();
             }
+            // back where it started: the outline of the squares goes back there too (it showed the last place)
+            if (anyTile && !scale) {
+                TudeySceneModel.Entry[] tiles = tilesOf(transformed(cm, original, t, true, scale));
+                ghost = tiles.length > LIVE_TILES ? ghostCells(cm, tiles) : null;
+            } else {
+                ghost = null;
+            }
             say(t);
             return; // nothing has moved (a click on a handle): no step of Undo for it
         }
@@ -1967,9 +1974,11 @@ final class Gizmo implements MouseListener, MouseMotionListener {
         javax.swing.JPanel p = new javax.swing.JPanel();
         p.setOpaque(false);
         p.setLayout(new javax.swing.BoxLayout(p, javax.swing.BoxLayout.Y_AXIS));
+        // the line stands at the left edge like "How it works"; what it folds keeps its place (4 px in)
+        body.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 4, 0, 4));
         p.add(header);
         p.add(body);
-        p.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 4, 4));
+        p.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 4, 0));
         Runnable show = () -> {
             header.setIcon((transformOpen ? Ui.Glyph.CHEVRON_DOWN : Ui.Glyph.CHEVRON_RIGHT).icon(11, Ui.Tone.NEUTRAL));
             body.setVisible(transformOpen);
