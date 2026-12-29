@@ -18,6 +18,9 @@ public final class Patches implements ModPatches {
         // the cells of each tile laid are taken out of the set: the searches' grid is kept up to date instead of being made again for the next tile
         p.redirectCalls(painter, null, set, "removeAll", "(" + rect + ")Z",
             Hook.of("dev.skmods.editor.FastPaint", "removeAll", "(Lcom/threerings/tudey/util/CoordSet;" + rect + ")Z"));
+        // the settings panel of the Select tool is filled with each thing selected: hidden while it is emptied and filled (see QuickPanel)
+        p.redirectCalls("com.threerings.tudey.tools.Arrow", null, "com.threerings.editor.swing.EditorPanel", "setObject", "(Ljava/lang/Object;)V",
+            Hook.of("dev.skmods.editor.QuickPanel", "setObject", "(Lcom/threerings/editor/swing/EditorPanel;Ljava/lang/Object;)V"));
         // the label of a type, "ActionConfig / Compound": the mod can leave the first part out (View > Hide Config Words)
         p.wrapReturn("com.threerings.editor.swing.BasePropertyEditor", "getLabel", "(Ljava/lang/Class;)Ljava/lang/String;",
             Hook.of("dev.skmods.editor.ConfigWords", "label", "(Ljava/lang/String;)Ljava/lang/String;"));
