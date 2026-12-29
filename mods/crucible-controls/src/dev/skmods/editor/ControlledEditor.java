@@ -1812,9 +1812,23 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
         if (gizmo == null) gizmo = new Gizmo(gizmoHost());
         javax.swing.JPanel panel = gizmo.panel();
         java.awt.LayoutManager layout = tool.getLayout();
-        int at = tool.getComponentCount() > 0 && tool.getComponent(0) instanceof Explainer ? 1 : 0;
-        if (layout instanceof com.samskivert.swing.GroupLayout) tool.add(panel, com.samskivert.swing.GroupLayout.FIXED, at);
-        else tool.add(panel, at);
+        boolean groups = layout instanceof com.samskivert.swing.GroupLayout;
+        if (groups && tool.getComponentCount() > 0 && tool.getComponent(0) instanceof Explainer) {
+            // the two folding lines stand right under each other: they are put in one block, so the editor's own space between the parts of a tool
+            // is not between them
+            Explainer x = (Explainer) tool.getComponent(0);
+            tool.remove(x);
+            x.setBorder(javax.swing.BorderFactory.createEmptyBorder());
+            javax.swing.JPanel both = new javax.swing.JPanel(new java.awt.BorderLayout());
+            both.setOpaque(false);
+            both.add(x, java.awt.BorderLayout.NORTH);
+            both.add(panel, java.awt.BorderLayout.CENTER);
+            tool.add(both, com.samskivert.swing.GroupLayout.FIXED, 0);
+        } else if (groups) {
+            tool.add(panel, com.samskivert.swing.GroupLayout.FIXED, 0);
+        } else {
+            tool.add(panel, tool.getComponentCount() > 0 && tool.getComponent(0) instanceof Explainer ? 1 : 0);
+        }
     }
 
     /** The gizmo's listener is on the canvas (put back whenever it is not there). */
@@ -1910,6 +1924,8 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             private final java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> previewTaken = new java.util.LinkedHashMap<>();
             private final java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> previewLaid = new java.util.LinkedHashMap<>();
             private final java.util.HashMap<Object, Integer> previewLayers = new java.util.HashMap<>();
+            /** the keys of what was selected when the preview began (null when there is none) */
+            private ArrayList<Object> previewSelected;
             private final java.util.HashMap<Object, com.threerings.opengl.gui.e.Rectangle> previewRegions = new java.util.HashMap<>();
 
             /**
@@ -1920,6 +1936,12 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
             @Override
             public void previewTiles(Object[] oldKeys, com.threerings.tudey.data.TudeySceneModel.Entry[] tiles) {
                 if (_scene == null) return;
+                // taking tiles out of the scene takes them out of the selection: what was selected is remembered, to select it again if the preview ends
+                // with the tiles back where they were
+                if (previewTaken.isEmpty() && previewLaid.isEmpty()) {
+                    previewSelected = new ArrayList<>();
+                    for (com.threerings.tudey.data.TudeySceneModel.Entry s : getSelection()) previewSelected.add(s.getKey());
+                }
                 com.threerings.config.ConfigManager cm = getConfigManager();
                 java.util.LinkedHashMap<Object, com.threerings.tudey.data.TudeySceneModel.Entry> want = new java.util.LinkedHashMap<>();
                 ArrayList<com.threerings.opengl.gui.e.Rectangle> regions = new ArrayList<>();
@@ -1996,6 +2018,12 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
 
             @Override
             public void clearPreview() {
+                endPreview(true);
+            }
+
+            private void endPreview(boolean reselect) {
+                ArrayList<Object> selected = previewSelected;
+                previewSelected = null;
                 if (_scene == null) {
                     previewTaken.clear();
                     previewLaid.clear();
@@ -2012,12 +2040,21 @@ public abstract class ControlledEditor extends com.threerings.projectx.tools.Sce
                 previewTaken.clear();
                 previewLayers.clear();
                 previewRegions.clear();
+                if (reselect && selected != null) {
+                    // the tiles are back: what was selected is selected again
+                    ArrayList<com.threerings.tudey.data.TudeySceneModel.Entry> back = new ArrayList<>();
+                    for (Object key : selected) {
+                        com.threerings.tudey.data.TudeySceneModel.Entry now = _scene.getEntry(key);
+                        if (now != null) back.add(now);
+                    }
+                    setSelection(back.toArray(new com.threerings.tudey.data.TudeySceneModel.Entry[0]));
+                }
             }
 
             @Override
             public void moveTiles(Object[] oldKeys, com.threerings.tudey.data.TudeySceneModel.Entry[] tiles) {
                 // as the editor turns a selection: the tiles that changed place are taken away and laid again (what is under them goes), the others updated
-                clearPreview();
+                endPreview(false); // the selection is set at the end
                 ArrayList<Object> remove = new ArrayList<>();
                 ArrayList<com.threerings.tudey.data.TudeySceneModel.Entry> add = new ArrayList<>(), same = new ArrayList<>();
                 for (int i = 0; i < tiles.length; i++) {
